@@ -63,7 +63,7 @@ public:
 
     void transfer(const uint8_t* txData, uint8_t* rxData, size_t size) override;
 
-private:
+protected:
     /**
      * @brief Full duplex transmission of 8 bits on the bus.
      * @param data Byte to write.
