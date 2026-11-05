@@ -50,9 +50,9 @@ class CanbusDriver
     static constexpr unsigned int TX_STATUS_BUF_SIZE = 32;
 
     // Weight coefficients for calculating the optimal bit timing
-    static constexpr float BR_ERR_WEIGHT = 10;
-    static constexpr float SP_ERR_WEIGHT = 1;
-    static constexpr float N_ERR_WEIGHT  = 1 / 50;
+    static constexpr float BR_ERR_WEIGHT = 10.0f;
+    static constexpr float SP_ERR_WEIGHT = 1.0f;
+    static constexpr float N_ERR_WEIGHT  = 1.0f / 50.0f;
 
     static constexpr uint8_t NUM_FILTER_BANKS = 28;
 
