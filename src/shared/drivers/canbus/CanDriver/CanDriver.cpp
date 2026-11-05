@@ -407,8 +407,8 @@ void CanbusDriver::handleRXInterrupt(int fifo)
         p.timestamp = Kernel::IRQgetOldTick();
 
         status.rxStatus     = (*RFR & (CAN_RF0R_FULL0 | CAN_RF0R_FOVR0)) >> 3;
-        status.errCode      = (can->ESR | CAN_ESR_LEC) >> 4;
-        status.rxErrCounter = (can->ESR | CAN_ESR_REC) >> 24;
+        status.errCode      = (can->ESR & CAN_ESR_LEC) >> 4;
+        status.rxErrCounter = (can->ESR & CAN_ESR_REC) >> 24;
 
         p.ext = (mailbox->RIR & CAN_RI0R_IDE) > 0;
         p.rtr = (mailbox->RIR & CAN_RI0R_RTR) > 0;
@@ -437,7 +437,7 @@ void CanbusDriver::IRQhandleTXInterrupt()
 {
     CanTXResult res;
     res.tme     = (can->TSR & CAN_TSR_TME) >> 26;
-    res.errCode = (can->ESR | CAN_ESR_LEC) >> 4;
+    res.errCode = (can->ESR & CAN_ESR_LEC) >> 4;
 
     if ((can->TSR & CAN_TSR_RQCP0) > 0)
     {
