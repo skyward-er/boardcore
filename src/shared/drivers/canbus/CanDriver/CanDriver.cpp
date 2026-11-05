@@ -455,8 +455,9 @@ void CanbusDriver::IRQhandleTXInterrupt()
     }
     if ((can->TSR & CAN_TSR_RQCP2) > 0)
     {
-        res.mailbox  = 2;
-        res.txStatus = (can->TSR & (CAN_TSR_TXOK2 | 2 | CAN_TSR_TERR2)) >> 17;
+        res.mailbox = 2;
+        res.txStatus =
+            (can->TSR & (CAN_TSR_TXOK2 | CAN_TSR_ALST2 | CAN_TSR_TERR2)) >> 17;
         can->TSR |= CAN_TSR_RQCP2;
     }
 
