@@ -209,7 +209,7 @@ CanbusDriver::BitTiming CanbusDriver::calcBitTiming(AutoBitTiming autoBt)
         // Calculate the cost function over N
         float cost = BR_ERR_WEIGHT * brErrPercent +
                      SP_ERR_WEIGHT * spErrPercent +
-                     N_ERR_WEIGHT * fabs(N - 10) / 25;
+                     N_ERR_WEIGHT * fabs(N - 10) / 25.0f;
 
         // Find config that minimizes the cost function
         if (cost < costOpt)
@@ -220,7 +220,8 @@ CanbusDriver::BitTiming CanbusDriver::calcBitTiming(AutoBitTiming autoBt)
         }
     }
 
-    cfgOpt.SJW = fminf(ceilf(NOpt * 1.0f / 5), 4);
+    cfgOpt.SJW =
+        std::min<uint8_t>(cfgOpt.BS2, fminf(ceilf(NOpt * 1.0f / 5), 4.0f));
 
     LOG_DEBUG(ls,
               "Optimal Bit Timing Registers: BRP={}, BS1={}, BS2={}, SJW={}",
