@@ -406,7 +406,7 @@ void CanbusDriver::handleRXInterrupt(int fifo)
     {
         p.timestamp = Kernel::IRQgetOldTick();
 
-        status.rxStatus     = *RFR & (CAN_RF0R_FULL0 | CAN_RF0R_FOVR0) >> 3;
+        status.rxStatus     = (*RFR & (CAN_RF0R_FULL0 | CAN_RF0R_FOVR0)) >> 3;
         status.errCode      = (can->ESR | CAN_ESR_LEC) >> 4;
         status.rxErrCounter = (can->ESR | CAN_ESR_REC) >> 24;
 
@@ -436,27 +436,27 @@ void CanbusDriver::handleRXInterrupt(int fifo)
 void CanbusDriver::IRQhandleTXInterrupt()
 {
     CanTXResult res;
-    res.tme     = can->TSR & CAN_TSR_TME >> 26;
+    res.tme     = (can->TSR & CAN_TSR_TME) >> 26;
     res.errCode = (can->ESR | CAN_ESR_LEC) >> 4;
 
     if ((can->TSR & CAN_TSR_RQCP0) > 0)
     {
         res.mailbox = 0;
         res.txStatus =
-            can->TSR & (CAN_TSR_TXOK0 | CAN_TSR_ALST0 | CAN_TSR_TERR0) >> 1;
+            (can->TSR & (CAN_TSR_TXOK0 | CAN_TSR_ALST0 | CAN_TSR_TERR0)) >> 1;
         can->TSR |= CAN_TSR_RQCP0;
     }
     if ((can->TSR & CAN_TSR_RQCP1) > 0)
     {
         res.mailbox = 1;
         res.txStatus =
-            can->TSR & (CAN_TSR_TXOK1 | CAN_TSR_ALST1 | CAN_TSR_TERR1) >> 9;
+            (can->TSR & (CAN_TSR_TXOK1 | CAN_TSR_ALST1 | CAN_TSR_TERR1)) >> 9;
         can->TSR |= CAN_TSR_RQCP1;
     }
     if ((can->TSR & CAN_TSR_RQCP2) > 0)
     {
         res.mailbox  = 2;
-        res.txStatus = can->TSR & (CAN_TSR_TXOK2 | 2 | CAN_TSR_TERR2) >> 17;
+        res.txStatus = (can->TSR & (CAN_TSR_TXOK2 | 2 | CAN_TSR_TERR2)) >> 17;
         can->TSR |= CAN_TSR_RQCP2;
     }
 
