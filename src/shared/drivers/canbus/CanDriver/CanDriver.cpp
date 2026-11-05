@@ -442,6 +442,7 @@ void CanbusDriver::handleRXInterrupt(int fifo)
 void CanbusDriver::IRQhandleTXInterrupt()
 {
     CanTXResult res;
+    res.mailbox = 0xFF;
     res.tme     = (can->TSR & CAN_TSR_TME) >> 26;
     res.errCode = (can->ESR & CAN_ESR_LEC) >> 4;
 
@@ -450,6 +451,8 @@ void CanbusDriver::IRQhandleTXInterrupt()
         res.mailbox = 0;
         res.txStatus =
             (can->TSR & (CAN_TSR_TXOK0 | CAN_TSR_ALST0 | CAN_TSR_TERR0)) >> 1;
+        res.seq = getTXMailboxSequence(0);
+        getTXResultBuffer().IRQput(res);
         can->TSR = CAN_TSR_RQCP0;
     }
     if ((can->TSR & CAN_TSR_RQCP1) > 0)
@@ -457,6 +460,8 @@ void CanbusDriver::IRQhandleTXInterrupt()
         res.mailbox = 1;
         res.txStatus =
             (can->TSR & (CAN_TSR_TXOK1 | CAN_TSR_ALST1 | CAN_TSR_TERR1)) >> 9;
+        res.seq = getTXMailboxSequence(1);
+        getTXResultBuffer().IRQput(res);
         can->TSR = CAN_TSR_RQCP1;
     }
     if ((can->TSR & CAN_TSR_RQCP2) > 0)
@@ -464,11 +469,10 @@ void CanbusDriver::IRQhandleTXInterrupt()
         res.mailbox = 2;
         res.txStatus =
             (can->TSR & (CAN_TSR_TXOK2 | CAN_TSR_ALST2 | CAN_TSR_TERR2)) >> 17;
+        res.seq = getTXMailboxSequence(2);
+        getTXResultBuffer().IRQput(res);
         can->TSR = CAN_TSR_RQCP2;
     }
-
-    res.seq = getTXMailboxSequence(res.mailbox);
-    getTXResultBuffer().IRQput(res);
     wakeTXThread();
 }
 
