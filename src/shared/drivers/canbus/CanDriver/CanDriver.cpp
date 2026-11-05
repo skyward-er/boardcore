@@ -418,7 +418,7 @@ void CanbusDriver::handleRXInterrupt(int fifo)
         else
             p.id = (mailbox->RIR >> 21) & 0x7FF;
 
-        p.length = mailbox->RDTR & CAN_RDT0R_DLC;
+        p.length = std::min<uint8_t>(8, (mailbox->RDTR & CAN_RDT0R_DLC));
 
         for (uint8_t i = 0; i < p.length; i++)
             if (i < 4)  // Low register
