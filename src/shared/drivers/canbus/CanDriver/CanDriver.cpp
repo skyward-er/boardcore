@@ -77,6 +77,12 @@ CanbusDriver::CanbusDriver(CAN_TypeDef* can, CanbusConfig config,
     if (config.nart)
         can->MCR |= CAN_MCR_NART;
 
+    if (config.txfp)
+        can->MCR |= CAN_MCR_TXFP;
+
+    if (config.rflm)
+        can->MCR |= CAN_MCR_RFLM;
+
     // Bit timing configuration
     can->BTR &= ~CAN_BTR_BRP;
     can->BTR &= ~CAN_BTR_TS1;
