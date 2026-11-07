@@ -200,6 +200,11 @@ public:
      */
     void handleRXInterrupt(int fifo);
 
+    /**
+     * @brief Returns the current statistics of the driver.
+     */
+    CanDriverStats getStats() { return stats; }
+
 private:
     /**
      * @brief Handles the CAN TX interrupt for this driver instance.
@@ -243,6 +248,8 @@ private:
     uint8_t isInit      = false;
     uint8_t filterIndex = 0;
     Thread* waiting     = nullptr;
+
+    CanDriverStats stats = {0};
 };
 
 }  // namespace Canbus

@@ -331,6 +331,7 @@ uint32_t CanbusDriver::send(CanPacket packet)
         while ((can->TSR & CAN_TSR_TME) == 0)
         {
             didWait = true;
+            stats.txMailboxWaits++;
             waiting = Thread::IRQgetCurrentThread();
             Thread::IRQglobalIrqUnlockAndWait(d);
         }
@@ -385,6 +386,8 @@ uint32_t CanbusDriver::send(CanPacket packet)
     // Finally send the packet
     can->sTxMailBox[mbxCode].TIR |= CAN_TI0R_TXRQ;
 
+    stats.txFrames++;
+
     return seq;
 }
 
@@ -435,6 +438,14 @@ void CanbusDriver::handleRXInterrupt(int fifo)
 
         *RFR |= CAN_RF0R_RFOM0;
 
+        if (status.fifoOverrun)
+            stats.rxFifoOverrun++;
+
+        if (bufRxPackets.IRQisFull())
+            stats.rxBufferOverwrite++;
+
+        stats.rxFrames++;
+
         // Put the message into the queue
         bufRxPackets.IRQput(CanRXPacket{p, status});
     }
@@ -475,6 +486,23 @@ void CanbusDriver::IRQhandleTXInterrupt()
         can->TSR = CAN_TSR_RQCP2;
     }
     wakeTXThread();
+}
+
+CanDriverStats CanbusDriver::getStats()
+{
+    CanDriverStats canStats;
+    {
+        miosix::FastGlobalIrqLock lock;
+        canStats = stats;
+    }
+
+    canStats.txErrorCounter = (can->ESR & CAN_ESR_TEC) >> 16;
+    canStats.rxErrorCounter = (can->ESR & CAN_ESR_REC) >> 24;
+    canStats.lastErrorCode  = (can->ESR & CAN_ESR_LEC) >> 4;
+    canStats.errorWarning   = (can->ESR & CAN_ESR_EWGF) != 0;
+    canStats.errorPassive   = (can->ESR & CAN_ESR_EPVF) != 0;
+    canStats.busOff         = (can->ESR & CAN_ESR_BOFF) != 0;
+    return canStats;
 }
 
 void CanbusDriver::wakeTXThread()

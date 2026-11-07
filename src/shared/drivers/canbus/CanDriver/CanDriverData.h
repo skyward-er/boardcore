@@ -69,6 +69,21 @@ struct CanRXPacket
     CanRXStatus status;
 };
 
+struct CanDriverStats
+{
+    uint8_t rxFrames;
+    uint8_t rxBufferOverwrite;
+    uint8_t rxFifoOverrun;
+    uint8_t txFrames;
+    uint8_t txMailboxWaits;
+    uint8_t txErrorCounter;
+    uint8_t rxErrorCounter;
+    uint8_t lastErrorCode;
+    bool errorWarning;
+    bool errorPassive;
+    bool busOff;
+};
+
 }  // namespace Canbus
 
 }  // namespace Boardcore
