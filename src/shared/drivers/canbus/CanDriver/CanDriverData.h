@@ -23,6 +23,7 @@
 #pragma once
 
 #include <cstdint>
+#include <reflect.hpp>
 
 namespace Boardcore
 {
@@ -71,17 +72,30 @@ struct CanRXPacket
 
 struct CanDriverStats
 {
-    uint8_t rxFrames;
-    uint8_t rxBufferOverwrite;
-    uint8_t rxFifoOverrun;
-    uint8_t txFrames;
-    uint8_t txMailboxWaits;
-    uint8_t txErrorCounter;
-    uint8_t rxErrorCounter;
-    uint8_t lastErrorCode;
-    bool errorWarning;
-    bool errorPassive;
-    bool busOff;
+    uint64_t timestamp         = 0;  ///< Set by whoever logs the struct
+    uint32_t rxFrames          = 0;  ///< Frames read from the hardware FIFOs
+    uint32_t rxBufferOverwrite = 0;  ///< Frames lost: software RX buffer full
+    uint32_t rxFifoOverrun     = 0;  ///< Hardware FIFO overrun events
+    uint32_t txFrames          = 0;  ///< Frames loaded into the TX mailboxes
+    uint32_t txMailboxWaits    = 0;  ///< Waits for a free TX mailbox
+    uint8_t txErrorCounter     = 0;  ///< TEC
+    uint8_t rxErrorCounter     = 0;  ///< REC
+    uint8_t lastErrorCode      = 0;  ///< LEC
+    bool errorWarning          = false;
+    bool errorPassive          = false;
+    bool busOff                = false;
+
+    static constexpr auto reflect()
+    {
+        return STRUCT_DEF(
+            CanDriverStats,
+            FIELD_DEF(timestamp) FIELD_DEF(rxFrames)
+                FIELD_DEF(rxBufferOverwrite) FIELD_DEF(rxFifoOverrun)
+                    FIELD_DEF(txFrames) FIELD_DEF(txMailboxWaits)
+                        FIELD_DEF(txErrorCounter) FIELD_DEF(rxErrorCounter)
+                            FIELD_DEF(lastErrorCode) FIELD_DEF(errorWarning)
+                                FIELD_DEF(errorPassive) FIELD_DEF(busOff));
+    }
 };
 
 }  // namespace Canbus

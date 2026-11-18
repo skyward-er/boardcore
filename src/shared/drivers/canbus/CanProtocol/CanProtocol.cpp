@@ -87,6 +87,8 @@ void CanProtocol::stop()
 
 bool CanProtocol::enqueueMsg(const CanMessage& msg)
 {
+    if (outQueue.isFull())
+        txQueueOverwritten++;
     // Append the message to the queue
     outQueue.put(msg);
 
@@ -128,9 +130,9 @@ void CanProtocol::sendMessage(const CanMessage& msg)
     packet.ext = true;  // Use extended packet id
 
     // The number of left to send packets
-    packet.id = static_cast<uint32_t>(msg.id) |
-                ((static_cast<uint32_t>(0x3F) - leftToSend) &
-                 static_cast<uint32_t>(CanProtocolIdMask::LEFT_TO_SEND));
+    packet.id     = static_cast<uint32_t>(msg.id) |
+                    ((static_cast<uint32_t>(0x3F) - leftToSend) &
+                     static_cast<uint32_t>(CanProtocolIdMask::LEFT_TO_SEND));
     packet.length = byteForUint64(msg.payload[0]);
 
     // Splits payload[0] in the right number of uint8_t
@@ -190,7 +192,7 @@ bool CanProtocol::enqueueSimplePacket(uint8_t priority, uint8_t primaryType,
     msg.id |= source        << static_cast<uint32_t>(CanProtocolShiftInformation::SOURCE);
     msg.id |= destination   << static_cast<uint32_t>(CanProtocolShiftInformation::DESTINATION);
     msg.id |= secondaryType << static_cast<uint32_t>(CanProtocolShiftInformation::SECONDARY_TYPE);
-    // clang-format off
+    // clang-format on
 
     LOG_DEBUG(logger, "Sending message with id: {:x}", msg.id);
 
@@ -222,6 +224,8 @@ void CanProtocol::runReceiver()
             if ((pkt.id & static_cast<uint32_t>(
                               CanProtocolIdMask::FIRST_PACKET_FLAG)) == 0)
             {
+                if (msg.id != -1 && nReceived < msg.length)
+                    stats.rxIncomplete++;
                 // If it is we save the id (without the sequence number) and the
                 // message length
                 msg.id = pkt.id & static_cast<uint32_t>(
@@ -265,7 +269,13 @@ void CanProtocol::runReceiver()
             {
                 LOG_DEBUG(logger, "Message ready with id: {:x}", msg.id);
 
+                long long start = miosix::getTime();
                 onReceive(msg);
+                uint32_t elapsedUs =
+                    static_cast<uint32_t>((miosix::getTime() - start) / 1000);
+                stats.rxHandlerMaxUs =
+                    std::max(stats.rxHandlerMaxUs, elapsedUs);
+                stats.rxMessages++;
 
                 // Reset the packet
                 msg.id     = -1;
@@ -273,6 +283,13 @@ void CanProtocol::runReceiver()
             }
         }
     }
+}
+
+CanProtocolStats CanProtocol::getStats()
+{
+    CanProtocolStats statsCopy = stats;
+    statsCopy.txQueueFull      = txQueueOverwritten;
+    return statsCopy;
 }
 
 void CanProtocol::runSender()

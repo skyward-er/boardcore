@@ -331,7 +331,6 @@ uint32_t CanbusDriver::send(CanPacket packet)
         while ((can->TSR & CAN_TSR_TME) == 0)
         {
             didWait = true;
-            stats.txMailboxWaits++;
             waiting = Thread::IRQgetCurrentThread();
             Thread::IRQglobalIrqUnlockAndWait(d);
         }
@@ -339,6 +338,7 @@ uint32_t CanbusDriver::send(CanPacket packet)
 
     if (didWait)
     {
+        stats.txMailboxWaits++;
         // Warn that the function blocked. We are probably transmitting too fast
         LOG_WARN_ASYNC(ls, "Had to wait for an empty mailbox!");
     }
@@ -495,13 +495,13 @@ CanDriverStats CanbusDriver::getStats()
         miosix::FastGlobalIrqLock lock;
         canStats = stats;
     }
-
-    canStats.txErrorCounter = (can->ESR & CAN_ESR_TEC) >> 16;
-    canStats.rxErrorCounter = (can->ESR & CAN_ESR_REC) >> 24;
-    canStats.lastErrorCode  = (can->ESR & CAN_ESR_LEC) >> 4;
-    canStats.errorWarning   = (can->ESR & CAN_ESR_EWGF) != 0;
-    canStats.errorPassive   = (can->ESR & CAN_ESR_EPVF) != 0;
-    canStats.busOff         = (can->ESR & CAN_ESR_BOFF) != 0;
+    uint32_t esr            = can->ESR;
+    canStats.txErrorCounter = (esr & CAN_ESR_TEC) >> 16;
+    canStats.rxErrorCounter = (esr & CAN_ESR_REC) >> 24;
+    canStats.lastErrorCode  = (esr & CAN_ESR_LEC) >> 4;
+    canStats.errorWarning   = (esr & CAN_ESR_EWGF) != 0;
+    canStats.errorPassive   = (esr & CAN_ESR_EPVF) != 0;
+    canStats.busOff         = (esr & CAN_ESR_BOFF) != 0;
     return canStats;
 }
 

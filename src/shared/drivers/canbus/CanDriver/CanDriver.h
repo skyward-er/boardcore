@@ -203,7 +203,7 @@ public:
     /**
      * @brief Returns the current statistics of the driver.
      */
-    CanDriverStats getStats() { return stats; }
+    CanDriverStats getStats();
 
 private:
     /**

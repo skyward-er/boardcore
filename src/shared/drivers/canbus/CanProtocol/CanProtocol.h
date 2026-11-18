@@ -123,6 +123,8 @@ public:
     bool enqueueData(uint8_t priority, uint8_t primaryType, uint8_t source,
                      uint8_t destination, uint8_t secondaryType, const T& t);
 
+    CanProtocolStats getStats();
+
 private:
     /**
      * @brief Blocking send function, puts the CanMessage object on the bus.
@@ -175,6 +177,9 @@ private:
     CanbusDriver* can;     ///< Device used to send and receive packets.
     MsgHandler onReceive;  ///< Function executed when a message is ready.
 
+    CanProtocolStats stats;  ///< Each field written by one thread only
+    std::atomic<uint32_t> txQueueOverwritten{0};  ///< Written by any thread
+
     // Threads
     bool stopFlag   = false;
     bool sndStarted = false;
@@ -208,7 +213,7 @@ bool CanProtocol::enqueueData(uint8_t priority, uint8_t primaryType,
     msg.id |= source        << static_cast<uint32_t>(CanProtocolShiftInformation::SOURCE);
     msg.id |= destination   << static_cast<uint32_t>(CanProtocolShiftInformation::DESTINATION);
     msg.id |= secondaryType << static_cast<uint32_t>(CanProtocolShiftInformation::SECONDARY_TYPE);
-    // clang-format off
+    // clang-format on
 
     return enqueueMsg(msg);
 }
