@@ -1193,10 +1193,10 @@ inline CanEregServoCoefficients canServoCoefficientsFromCanMessage(
 
     data.eregId          = static_cast<uint8_t>(msg.payload[0]);
     data.coefficients[0] = int32ToFloat(msg.payload[0] >> 8);
-    data.coefficients[1] = int32ToFloat(msg.payload[1] >> 32);
-    data.coefficients[2] = int32ToFloat(msg.payload[1]);
-    data.coefficients[3] = int32ToFloat(msg.payload[2] >> 32);
-    data.coefficients[4] = int32ToFloat(msg.payload[2]);
+    data.coefficients[1] = int32ToFloat(msg.payload[1]);
+    data.coefficients[2] = int32ToFloat(msg.payload[1] >> 32);
+    data.coefficients[3] = int32ToFloat(msg.payload[2]);
+    data.coefficients[4] = int32ToFloat(msg.payload[2] >> 32);
     data.coefficients[5] = int32ToFloat(msg.payload[3]);
 
     data.secondaryType = msg.getSecondaryType();
