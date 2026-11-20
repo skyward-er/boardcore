@@ -27,6 +27,7 @@
 #include <utils/collections/IRQCircularBuffer.h>
 
 #include <chrono>
+#include <climits>
 
 #include "CanDriverData.h"
 #include "Filters.h"
@@ -57,6 +58,8 @@ class CanbusDriver
     static constexpr uint8_t NUM_FILTER_BANKS = 28;
 
 public:
+    static constexpr long long NO_DEADLINE = LLONG_MAX;
+
     /**
      * @brief Configuration struct for basic CanBus operation.
      */
@@ -159,7 +162,16 @@ public:
      * @param packet packet to be send.
      * @return uint32_t Packet sequence number.
      */
-    uint32_t send(CanPacket packet);
+
+    uint32_t send(CanPacket packet, long long deadlineNs = NO_DEADLINE);
+
+    /**
+     * @brief Aborts the frames in the TX mailboxes whose deadline has passed.
+     *
+     * @return The earliest deadline among the frames still waiting in the
+     * mailboxes, NO_DEADLINE if there are none.
+     */
+    long long abortExpiredTx();
 
     /**
      * @brief Returns a reference to the buffer containing received packets.
@@ -234,6 +246,14 @@ private:
      */
     static BitTiming calcBitTiming(AutoBitTiming config);
 
+    /**
+     * @brief Aborts the pending frames whose deadline is not after now.
+     *
+     * @warning Interrupts must be disabled.
+     * @return The earliest deadline among the frames left pending.
+     */
+    long long IRQabortExpiredTx(long long now);
+
     // Stores RX packets
     IRQCircularBuffer<CanRXPacket, RX_BUF_SIZE> bufRxPackets;
 
@@ -244,6 +264,9 @@ private:
 
     uint32_t txSeq           = 1;    // TX packet sequence number
     uint32_t txMailboxSeq[3] = {0};  // Seq. no. of packets in the TX mailbox
+
+    // Deadline of the frame in each TX mailbox [ns]
+    long long txMailboxDeadline[3] = {NO_DEADLINE, NO_DEADLINE, NO_DEADLINE};
 
     uint8_t isInit      = false;
     uint8_t filterIndex = 0;

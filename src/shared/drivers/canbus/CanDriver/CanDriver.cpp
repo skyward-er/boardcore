@@ -312,17 +312,16 @@ bool CanbusDriver::addFilter(FilterBank filter)
     return true;
 }
 
-uint32_t CanbusDriver::send(CanPacket packet)
+uint32_t CanbusDriver::send(CanPacket packet, long long deadlineNs)
 {
-    PrintLogger ls = l.getChild("send");
-
     if (!isInit)
     {
-        LOG_ERR(ls, "CAN bus is not initialized!");
+        LOG_ERR(l, "CAN bus is not initialized!");
         return 0;
     }
 
     bool didWait = false;
+    uint8_t mbxCode;
 
     {
         miosix::FastGlobalIrqLock d;
@@ -330,25 +329,36 @@ uint32_t CanbusDriver::send(CanPacket packet)
         // Wait until there is an empty mailbox available to use
         while ((can->TSR & CAN_TSR_TME) == 0)
         {
+            long long now = miosix::IRQgetTime();
+            if (now >= deadlineNs)
+                return 0;
+
             didWait = true;
+
+            // Frames that expired in the mailboxes would block this one: abort
+            // them, the TX interrupt wakes this thread when they are removed
+            long long wakeNs = std::min(IRQabortExpiredTx(now), deadlineNs);
+
             waiting = Thread::IRQgetCurrentThread();
-            Thread::IRQglobalIrqUnlockAndWait(d);
+            if (wakeNs == NO_DEADLINE)
+                Thread::IRQglobalIrqUnlockAndWait(d);
+            else
+                Thread::IRQglobalIrqUnlockAndTimedWait(d, wakeNs);
+            waiting = nullptr;
         }
+
+        // Index of first empty mailbox
+        mbxCode = (can->TSR & CAN_TSR_CODE) >> 24;
+        if (mbxCode <= 2)
+            txMailboxDeadline[mbxCode] = deadlineNs;
     }
 
     if (didWait)
-    {
         stats.txMailboxWaits++;
-        // Warn that the function blocked. We are probably transmitting too fast
-        LOG_WARN_ASYNC(ls, "Had to wait for an empty mailbox!");
-    }
-
-    // Index of first empty mailbox
-    uint8_t mbxCode = (can->TSR & CAN_TSR_CODE) >> 24;
 
     if (mbxCode > 2)
     {
-        LOG_ERR(ls, "Invalid TSR_CODE!");
+        LOG_ERR(l, "Invalid TSR_CODE!");
         return 0;
     }
 
@@ -503,6 +513,40 @@ CanDriverStats CanbusDriver::getStats()
     canStats.errorPassive   = (esr & CAN_ESR_EPVF) != 0;
     canStats.busOff         = (esr & CAN_ESR_BOFF) != 0;
     return canStats;
+}
+
+long long CanbusDriver::abortExpiredTx()
+{
+    miosix::FastGlobalIrqLock d;
+    return IRQabortExpiredTx(miosix::IRQgetTime());
+}
+
+long long CanbusDriver::IRQabortExpiredTx(long long now)
+{
+    long long earliest = NO_DEADLINE;
+
+    for (uint8_t i = 0; i < 3; i++)
+    {
+        // TME0, TME1 and TME2 are bits 26, 27 and 28
+        if ((can->TSR & (CAN_TSR_TME0 << i)) != 0)
+            continue;  // Mailbox empty
+
+        if (txMailboxDeadline[i] <= now)
+        {
+            // ABRQ0, ABRQ1 and ABRQ2 are bits 7, 15 and 23. Writing 0 to the
+            // other bits of TSR has no effect. If the frame is being
+            // transmitted, the abort happens at the end of the attempt
+            can->TSR             = CAN_TSR_ABRQ0 << (8 * i);
+            txMailboxDeadline[i] = NO_DEADLINE;  // Abort requested only once
+            stats.txAbortRequests++;
+        }
+        else
+        {
+            earliest = std::min(earliest, txMailboxDeadline[i]);
+        }
+    }
+
+    return earliest;
 }
 
 void CanbusDriver::wakeTXThread()

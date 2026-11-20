@@ -77,6 +77,7 @@ struct CanDriverStats
     uint32_t rxBufferOverwrite = 0;  ///< Frames lost: software RX buffer full
     uint32_t rxFifoOverrun     = 0;  ///< Hardware FIFO overrun events
     uint32_t txFrames          = 0;  ///< Frames loaded into the TX mailboxes
+    uint32_t txAbortRequests   = 0;  ///< Expired frames aborted in a mailbox
     uint32_t txMailboxWaits    = 0;  ///< Waits for a free TX mailbox
     uint8_t txErrorCounter     = 0;  ///< TEC
     uint8_t rxErrorCounter     = 0;  ///< REC
@@ -91,10 +92,11 @@ struct CanDriverStats
             CanDriverStats,
             FIELD_DEF(timestamp) FIELD_DEF(rxFrames)
                 FIELD_DEF(rxBufferOverwrite) FIELD_DEF(rxFifoOverrun)
-                    FIELD_DEF(txFrames) FIELD_DEF(txMailboxWaits)
-                        FIELD_DEF(txErrorCounter) FIELD_DEF(rxErrorCounter)
-                            FIELD_DEF(lastErrorCode) FIELD_DEF(errorWarning)
-                                FIELD_DEF(errorPassive) FIELD_DEF(busOff));
+                    FIELD_DEF(txFrames) FIELD_DEF(txAbortRequests)
+                        FIELD_DEF(txMailboxWaits) FIELD_DEF(txErrorCounter)
+                            FIELD_DEF(rxErrorCounter) FIELD_DEF(lastErrorCode)
+                                FIELD_DEF(errorWarning) FIELD_DEF(errorPassive)
+                                    FIELD_DEF(busOff));
     }
 };
 
