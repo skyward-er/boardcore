@@ -94,6 +94,7 @@ enum CanProtocolShiftInformation : uint8_t
 
 /// Maximum number of frames (8 bytes each) of a message.
 static constexpr uint8_t MAX_FRAMES = 8;
+
 /**
  * @brief Generic struct that contains a can protocol message.
  *
@@ -109,7 +110,7 @@ struct CanMessage
 {
     int32_t id     = -1;  ///< Id of the message without sequential infos.
     uint8_t length = 0;   ///< Length of the message content.
-    uint64_t payload[65];
+    uint64_t payload[MAX_FRAMES];
 
     uint8_t getPriority() const
     {
@@ -149,6 +150,7 @@ struct CanProtocolStats
     uint64_t timestamp       = 0;  ///< Set by whoever logs the struct
     uint32_t txMessages      = 0;
     uint32_t txQueueFull     = 0;
+    uint32_t txExpired       = 0;
     uint32_t txInvalidLength = 0;
     uint32_t txQueueMaxDepth = 0;
     uint32_t rxMessages      = 0;
@@ -166,12 +168,13 @@ struct CanProtocolStats
         return STRUCT_DEF(
             CanProtocolStats,
             FIELD_DEF(timestamp) FIELD_DEF(txMessages) FIELD_DEF(txQueueFull)
-                FIELD_DEF(txInvalidLength) FIELD_DEF(txQueueMaxDepth)
-                    FIELD_DEF(rxMessages) FIELD_DEF(rxIncomplete)
-                        FIELD_DEF(rxOrphanFrames) FIELD_DEF(rxOutOfSequence)
-                            FIELD_DEF(rxBacklogMax) FIELD_DEF(rxHandlerMaxUs)
-                                FIELD_DEF(rxTimeouts) FIELD_DEF(rxDuplicates)
-                                    FIELD_DEF(rxInvalidLength));
+                FIELD_DEF(txExpired) FIELD_DEF(txInvalidLength)
+                    FIELD_DEF(txQueueMaxDepth) FIELD_DEF(rxMessages)
+                        FIELD_DEF(rxIncomplete) FIELD_DEF(rxOrphanFrames)
+                            FIELD_DEF(rxOutOfSequence) FIELD_DEF(rxBacklogMax)
+                                FIELD_DEF(rxHandlerMaxUs) FIELD_DEF(rxTimeouts)
+                                    FIELD_DEF(rxDuplicates)
+                                        FIELD_DEF(rxInvalidLength));
     }
 };
 

@@ -79,7 +79,11 @@ bool CanProtocol::isStarted() { return sndStarted && rcvStarted; }
 
 void CanProtocol::stop()
 {
-    stopFlag = true;
+    {
+        miosix::Lock<miosix::Mutex> lock(outMutex);
+        stopFlag = true;
+        outCv.broadcast();  // Wake the sender if it is waiting for messages
+    }
 
     // Wait for sender to stop
     sndThread->join();
@@ -87,16 +91,30 @@ void CanProtocol::stop()
 
 bool CanProtocol::enqueueMsg(const CanMessage& msg)
 {
-    if (outQueue.isFull())
-        txQueueOverwritten++;
-    // Append the message to the queue
-    outQueue.put(msg);
+    miosix::Lock<miosix::Mutex> lock(outMutex);
 
-    // Update stats
-    // updateQueueStats(appended);
+    if (msg.length == 0 || msg.length > MAX_FRAMES)
+    {
+        stats.txInvalidLength++;
+        return false;
+    }
 
-    // Return always true because the circular buffer overrides current packets
-    // and can't get full.
+    uint8_t level = std::min<uint8_t>(msg.getPriority(), NUM_QUEUES - 1);
+
+    // When the buffer is full the new message is refused, the queued ones are
+    // kept
+    if (outQueues[level].isFull())
+    {
+        stats.txQueueFull++;
+        return false;
+    }
+
+    outQueues[level].put(
+        TxEntry{msg, miosix::getTime() + TX_TIMEOUT_NS[level]});
+    stats.txQueueMaxDepth =
+        std::max<uint32_t>(stats.txQueueMaxDepth, outQueues[level].count());
+    outCv.signal();
+
     return true;
 }
 
@@ -121,26 +139,26 @@ bool CanProtocol::addFilter(uint8_t src, uint64_t dst)
         return can->addFilter(filterBank);
 }
 
-void CanProtocol::sendMessage(const CanMessage& msg)
+bool CanProtocol::sendMessage(const CanMessage& msg, long long deadlineNs)
 {
     CanPacket packet    = {};
     uint32_t leftToSend = msg.length - 1;
 
     // Create the id for the first packet
-    packet.ext = true;  // Use extended packet id
+    packet.ext = true;
 
-    // The number of left to send packets
     packet.id     = static_cast<uint32_t>(msg.id) |
                     ((static_cast<uint32_t>(0x3F) - leftToSend) &
                      static_cast<uint32_t>(CanProtocolIdMask::LEFT_TO_SEND));
     packet.length = byteForUint64(msg.payload[0]);
 
-    // Splits payload[0] in the right number of uint8_t
+    // Splits payload[0] in the right number of bytes
     for (int i = 0; i < packet.length; i++)
         packet.data[i] = msg.payload[0] >> (8 * i);
 
     // Send the first packet
-    can->send(packet);
+    if (can->send(packet, deadlineNs) == 0)
+        return false;
     leftToSend--;
 
     // Prepare the remaining packets
@@ -153,13 +171,15 @@ void CanProtocol::sendMessage(const CanMessage& msg)
              static_cast<uint32_t>(CanProtocolIdMask::LEFT_TO_SEND));
         packet.length = byteForUint64(msg.payload[i]);
 
-        // Splits payload[i] in the right number of uint8_t
         for (int k = 0; k < packet.length; k++)
             packet.data[k] = msg.payload[i] >> (8 * k);
 
-        can->send(packet);
+        if (can->send(packet, deadlineNs) == 0)
+            return false;
         leftToSend--;
     }
+
+    return true;
 }
 
 bool CanProtocol::enqueueEvent(uint8_t priority, uint8_t primaryType,
@@ -194,129 +214,184 @@ bool CanProtocol::enqueueSimplePacket(uint8_t priority, uint8_t primaryType,
     msg.id |= secondaryType << static_cast<uint32_t>(CanProtocolShiftInformation::SECONDARY_TYPE);
     // clang-format on
 
-    LOG_DEBUG(logger, "Sending message with id: {:x}", msg.id);
-
     return enqueueMsg(msg);
+}
+
+const CanMessage* CanProtocol::processPacket(const CanPacket& pkt)
+{
+    RxSlot& slot =
+        rxSlots[(pkt.id & static_cast<uint32_t>(CanProtocolIdMask::SOURCE)) >>
+                CanProtocolShiftInformation::SOURCE];
+    CanMessage& msg = slot.msg;
+
+    uint32_t info =
+        pkt.id & static_cast<uint32_t>(CanProtocolIdMask::MESSAGE_INFORMATION);
+    uint8_t left =
+        0x3F -
+        (pkt.id & static_cast<uint32_t>(CanProtocolIdMask::LEFT_TO_SEND));
+    bool isFirst = (pkt.id & static_cast<uint32_t>(
+                                 CanProtocolIdMask::FIRST_PACKET_FLAG)) == 0;
+
+    uint64_t payload = 0;
+    for (uint8_t i = 0; i < pkt.length && i < 8; i++)
+        payload |= static_cast<uint64_t>(pkt.data[i]) << (i * 8);
+
+    auto closeSlot = [&slot]()
+    {
+        slot.msg.id     = -1;
+        slot.msg.length = 0;
+        slot.nReceived  = 0;
+    };
+
+    // A message left open too long cannot be completed by later frames
+    if (msg.id != -1 && pkt.timestamp - slot.lastTs > RX_SLOT_TIMEOUT_MS)
+    {
+        stats.rxTimeouts++;
+        closeSlot();
+    }
+
+    if (isFirst)
+    {
+        // The message being reassembled will never be completed
+        if (msg.id != -1)
+            stats.rxIncomplete++;
+
+        msg.id         = info;
+        msg.length     = left + 1;
+        slot.nReceived = 0;
+
+        if (msg.length > MAX_FRAMES)
+        {
+            stats.rxInvalidLength++;
+            closeSlot();
+            return nullptr;
+        }
+    }
+    else if (msg.id == -1)
+    {
+        stats.rxOrphanFrames++;
+        return nullptr;
+    }
+    else if (info != static_cast<uint32_t>(msg.id))
+    {
+        // Frames of one source arrive in order: the open message is lost
+        stats.rxOutOfSequence++;
+        closeSlot();
+        return nullptr;
+    }
+
+    uint8_t expected = msg.length - slot.nReceived - 1;
+    if (left != expected)
+    {
+        // A CAN retransmission is identical to the last accepted frame
+        if (slot.nReceived > 0 && left == expected + 1 &&
+            payload == msg.payload[slot.nReceived - 1])
+        {
+            stats.rxDuplicates++;
+            return nullptr;
+        }
+
+        stats.rxOutOfSequence++;
+        closeSlot();
+        return nullptr;
+    }
+
+    msg.payload[slot.nReceived++] = payload;
+    slot.lastTs                   = pkt.timestamp;
+
+    if (slot.nReceived < msg.length)
+        return nullptr;
+
+    rxCompleted = msg;
+    closeSlot();
+    return &rxCompleted;
+}
+
+CanProtocolStats CanProtocol::getStats()
+{
+    miosix::Lock<miosix::Mutex> lock(outMutex);
+    return stats;
+}
+
+bool CanProtocol::popHighestPriority(TxEntry& entry)
+{
+    long long now = miosix::getTime();
+
+    for (auto& queue : outQueues)
+    {
+        while (!queue.isEmpty())
+        {
+            entry = queue.pop();
+
+            if (now < entry.deadlineNs)
+                return true;
+
+            // Too old: the bus was not available in time
+            stats.txExpired++;
+        }
+    }
+
+    return false;
 }
 
 void CanProtocol::runReceiver()
 {
-    CanMessage msg;
-    uint8_t nReceived = 0;
-
     while (!stopFlag)
     {
         // Wait for the next packet
         can->getRXBuffer().waitUntilNotEmpty();
 
-        // If the buffer is not empty retrieve the packet
-        if (!can->getRXBuffer().isEmpty())
-        {
-            CanPacket pkt = can->getRXBuffer().pop().packet;
+        stats.rxBacklogMax =
+            std::max<uint32_t>(stats.rxBacklogMax, can->getRXBuffer().count());
 
-            uint8_t leftToReceive =
-                static_cast<uint32_t>(0x3F) -
-                (pkt.id &
-                 static_cast<uint32_t>(CanProtocolIdMask::LEFT_TO_SEND));
+        if (can->getRXBuffer().isEmpty())
+            continue;
 
-            // Check if the packet is the first in the sequence, if this is the
-            // case then the previous message is overriden
-            if ((pkt.id & static_cast<uint32_t>(
-                              CanProtocolIdMask::FIRST_PACKET_FLAG)) == 0)
-            {
-                if (msg.id != -1 && nReceived < msg.length)
-                    stats.rxIncomplete++;
-                // If it is we save the id (without the sequence number) and the
-                // message length
-                msg.id = pkt.id & static_cast<uint32_t>(
-                                      CanProtocolIdMask::MESSAGE_INFORMATION);
-                msg.length = leftToReceive + 1;
+        CanPacket pkt = can->getRXBuffer().pop().packet;
 
-                // Reset the number of received packets
-                nReceived = 0;
-            }
+        const CanMessage* msg = processPacket(pkt);
+        if (msg == nullptr)
+            continue;
 
-            // Accept the packet only if it has the expected id
-            // clang-format off
-            if (msg.id != -1 &&
-                (pkt.id & static_cast<uint32_t>(CanProtocolIdMask::MESSAGE_INFORMATION)) ==
-                (msg.id & static_cast<uint32_t>(CanProtocolIdMask::MESSAGE_INFORMATION)))
-            // clang-format on
-            {
-                // Check if the packet is expected in the sequence. The received
-                // packet must have the expected left to send value
+        long long start = miosix::getTime();
+        onReceive(*msg);
+        uint32_t elapsedUs =
+            static_cast<uint32_t>((miosix::getTime() - start) / 1000);
 
-                if (msg.length - nReceived - 1 == leftToReceive)
-                {
-                    uint64_t payload = 0;
-
-                    // Assemble the packet data into a uint64_t
-                    for (uint8_t i = 0; i < pkt.length; i++)
-                    {
-                        uint64_t tmp = pkt.data[i];
-                        payload |= tmp << (i * 8);
-                    }
-
-                    // Add the data to the message
-                    msg.payload[msg.length - leftToReceive - 1] = payload;
-                    nReceived++;
-                }
-            }
-
-            // If we have received the right number of packet call onReceive and
-            // reset the message
-            if (nReceived == msg.length && nReceived != 0)
-            {
-                LOG_DEBUG(logger, "Message ready with id: {:x}", msg.id);
-
-                long long start = miosix::getTime();
-                onReceive(msg);
-                uint32_t elapsedUs =
-                    static_cast<uint32_t>((miosix::getTime() - start) / 1000);
-                stats.rxHandlerMaxUs =
-                    std::max(stats.rxHandlerMaxUs, elapsedUs);
-                stats.rxMessages++;
-
-                // Reset the packet
-                msg.id     = -1;
-                msg.length = 0;
-            }
-        }
+        stats.rxHandlerMaxUs = std::max(stats.rxHandlerMaxUs, elapsedUs);
+        stats.rxMessages++;
     }
-}
-
-CanProtocolStats CanProtocol::getStats()
-{
-    CanProtocolStats statsCopy = stats;
-    statsCopy.txQueueFull      = txQueueOverwritten;
-    return statsCopy;
 }
 
 void CanProtocol::runSender()
 {
-    LOG_DEBUG(logger, "Sender is running");
-    CanMessage msg;
+    TxEntry entry;
 
     while (!stopFlag)
     {
-        outQueue.waitUntilNotEmpty();
-
-        if (!outQueue.isEmpty())
         {
-            // Get the first packet in the queue, without removing it
-            msg = outQueue.pop();
+            miosix::Lock<miosix::Mutex> lock(outMutex);
 
-            LOG_DEBUG(logger, "Sending message, length: {}", msg.length);
+            while (!stopFlag && !popHighestPriority(entry))
+            {
+                // Frames that expire in the mailboxes are aborted, so that
+                // they are not sent late when the bus comes back
+                long long nextDeadline = can->abortExpiredTx();
 
-            sendMessage(msg);
-
-            // updateSenderStats();
+                if (nextDeadline == CanbusDriver::NO_DEADLINE)
+                    outCv.wait(lock);
+                else
+                    outCv.timedWait(lock, nextDeadline);
+            }
         }
+
+        if (stopFlag)
+            break;
+
+        if (sendMessage(entry.msg, entry.deadlineNs))
+            stats.txMessages++;
         else
-        {
-            // Wait before sending something else
-            miosix::Thread::sleep(50);
-        }
+            stats.txExpired++;
     }
 }
 

@@ -25,7 +25,9 @@
 #include <diagnostic/PrintLogger.h>
 #include <drivers/canbus/CanDriver/CanDriver.h>
 #include <utils/Debug.h>
-#include <utils/collections/SyncCircularBuffer.h>
+#include <utils/collections/CircularBuffer.h>
+
+#include <algorithm>
 
 #include "CanProtocolData.h"
 #include "CanProtocolTypes.h"
@@ -133,8 +135,10 @@ private:
      * correct sequential id.
      *
      * @param msg Contains the id and the data of the packet to send.
+     * @param deadlineNs Time after which the frames not yet sent are dropped.
+     * @return False if the message could not be completely sent in time.
      */
-    void sendMessage(const CanMessage& msg);
+    bool sendMessage(const CanMessage& msg, long long deadlineNs);
 
     /**
      * @brief Receiver thread: waits for one packet at a time from the can
@@ -174,11 +178,62 @@ private:
      */
     uint8_t byteForUint64(uint64_t number);
 
+    /**
+     * @brief Adds a frame to the message being received from its source.
+     *
+     * @return The completed message, nullptr if it is not complete yet.
+     */
+    const CanMessage* processPacket(const CanPacket& pkt);
+
+    /// Reassembly state of the message being received from one source.
+    struct RxSlot
+    {
+        CanMessage msg;
+        uint8_t nReceived = 0;
+        uint32_t lastTs   = 0;  ///< Timestamp of the last accepted frame [ms]
+    };
+
+    /// A message waiting to be sent.
+    struct TxEntry
+    {
+        CanMessage msg;
+        long long deadlineNs = 0;  ///< After this time the message is dropped
+    };
+
+    /**
+     * @brief Takes the oldest message of the highest priority, dropping the
+     * expired ones.
+     *
+     * @warning outMutex must be locked.
+     * @return False if there is nothing to send.
+     */
+    bool popHighestPriority(TxEntry& entry);
+
+    // One queue per priority level: CRITICAL, HIGH, MEDIUM, LOW and beyond
+    static constexpr uint8_t NUM_QUEUES     = 4;
+    static constexpr unsigned int QUEUE_LEN = 32;
+
+    /// Time a message may wait before being dropped, per priority level [ns]
+    static constexpr long long TX_TIMEOUT_NS[NUM_QUEUES] = {
+        500 * 1000 * 1000,  // CRITICAL: survives a few bus-off recoveries
+        200 * 1000 * 1000,  // HIGH
+        200 * 1000 * 1000,  // MEDIUM
+        200 * 1000 * 1000,  // LOW
+    };
+
+    static constexpr uint8_t RX_SLOTS = 16;  ///< Source is 4 bit
+    static constexpr uint32_t RX_SLOT_TIMEOUT_MS =
+        1000;  ///< ISO 15765-2: N_Cr = 1000 ms
+
     CanbusDriver* can;     ///< Device used to send and receive packets.
     MsgHandler onReceive;  ///< Function executed when a message is ready.
 
-    CanProtocolStats stats;  ///< Each field written by one thread only
-    std::atomic<uint32_t> txQueueOverwritten{0};  ///< Written by any thread
+    /// Each field has a single writer: the receiver, the sender, or
+    /// enqueueMsg under outMutex
+    CanProtocolStats stats;
+
+    RxSlot rxSlots[RX_SLOTS];
+    CanMessage rxCompleted;  ///< Last message completed by processPacket
 
     // Threads
     bool stopFlag   = false;
@@ -189,7 +244,9 @@ private:
     miosix::Thread* rcvThread = nullptr;
     miosix::Priority threadPriority;
 
-    SyncCircularBuffer<CanMessage, 32> outQueue;
+    CircularBuffer<TxEntry, QUEUE_LEN> outQueues[NUM_QUEUES];
+    miosix::Mutex outMutex;  ///< Priority inheritance, unlike FastMutex
+    miosix::ConditionVariable outCv;
 
     PrintLogger logger = Logging::getLogger("canprotocol");
 };
