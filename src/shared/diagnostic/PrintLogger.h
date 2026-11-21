@@ -68,6 +68,9 @@ public:
     void log(uint8_t level, const string& function, const string& file,
              int line, string format, Args&&... args)
     {
+        if (!isAccepted(level))
+            return;
+
         vlog(level, function, file, line, format,
              fmt::make_args_checked<Args...>(format, args...));
     }
@@ -76,6 +79,9 @@ public:
     void logAsync(uint8_t level, const string& function, const string& file,
                   int line, string format, Args&&... args)
     {
+        if (!isAccepted(level))
+            return;
+
         vlogAsync(level, function, file, line, format,
                   fmt::make_args_checked<Args...>(format, args...));
     }
@@ -85,6 +91,11 @@ private:
               int line, fmt::string_view format, fmt::format_args args);
     void vlogAsync(uint8_t level, const string& function, const string& file,
                    int line, fmt::string_view format, fmt::format_args args);
+
+    /**
+     * @brief Tells whether an enabled sink accepts records of this level.
+     */
+    bool isAccepted(uint8_t level);
 
     LogRecord buildLogRecord(uint8_t level, const string& function,
                              const string& file, int line,

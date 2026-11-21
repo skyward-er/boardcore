@@ -94,6 +94,15 @@ void FileLogSinkBuffered::logImpl(const string& l)
     logger.log(s);
 }
 
+bool PrintLogger::isAccepted(uint8_t level)
+{
+    for (auto& s : parent.sinks)
+        if (s->isEnabled() && level >= s->getLevel())
+            return true;
+
+    return false;
+}
+
 PrintLogger PrintLogger::getChild(const string& name)
 {
     return PrintLogger(parent, this->name + "." + name);
