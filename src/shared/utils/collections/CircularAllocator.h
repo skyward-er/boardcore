@@ -23,13 +23,13 @@
 #pragma once
 
 #include <utils/Debug.h>
-#include <utils/Span.h>
 
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <span>
 
 /**
  * @brief A ring buffer allocator. Allocates variable-size chunks in a circular
@@ -95,11 +95,11 @@ public:
         readPos += sizeof(SizeType) + size;
     }
 
-    bool tryPut(std::span<const uint8_t> dataSpan)
+    bool tryPut(std::span<const std::byte> dataSpan)
     {
         assert(dataSpan.size() <= std::numeric_limits<SizeType>::max());
 
-        const uint8_t* data = dataSpan.data();
+        const uint8_t* data = (const uint8_t*)(dataSpan.data());
         SizeType size       = dataSpan.size();
         size_t chunkSize    = sizeof(SizeType) + size;
         size_t newPos       = writePos + chunkSize;

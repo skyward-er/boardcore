@@ -1,7 +1,7 @@
-/* Copyright (c) 2015-2026 Skyward Experimental Rocketry
+/* Copyright (c) 2015-2018 Skyward Experimental Rocketry
  * Authors: Luca Erbetta, Ahmed Shaalan
  *
- * Permission is hereby granted, free of chxarge, to any person obtaining a copy
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
  * in the Software without restriction, including without limitation the rights
  * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
@@ -54,10 +54,7 @@ public:
 
     void stop() override;
 
-    size_t getQueueCapacity() const { return QueueSize; }
     size_t getQueueByteSize() const { return eventList.getByteSize(); }
-    size_t getTotalEventsCount() const { return totalEventsCount; }
-    size_t getMaxQueueSize() const { return maxQueueSize; }
 
 protected:
     virtual void handleEvent(const Event& ev) = 0;
@@ -91,7 +88,7 @@ inline void EventHandler<QueueSize>::postEvent(const Event& ev)
     {
         maxQueueSize = currentSize;
         TRACE(
-            "[EventHandler %p] Max queue size: %zu / %zu (bytes: %zu, total "
+            "[EventHandler %p] Max queue size: %zu / %zu (bytes: %zu, total "  // %p indirizzo di memoria
             "events: %zu)\n",
             static_cast<void*>(this), maxQueueSize, QueueSize,
             getQueueByteSize(), totalEventsCount);
