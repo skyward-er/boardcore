@@ -1,5 +1,5 @@
 /* Copyright (c) 2015-2018 Skyward Experimental Rocketry
- * Authors: Luca Erbetta, Davide Mor
+ * Authors: Luca Erbetta, Davide Mor, Ahmed Shaalan
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -57,13 +57,16 @@ public:
         cv.signal();
     }
 
-    void tryPut(const T& elem)
+    size_t getByteSize() const { return sizeof(T) * Size; }
+
+    size_t tryPut(const T& elem)
     {
         Lock<FastMutex> l(mutex);
         assert(!buffer.isFull() && "Buffer overflow");
 
         buffer.put(elem);
         cv.signal();
+        return buffer.count();
     }
 
     /**

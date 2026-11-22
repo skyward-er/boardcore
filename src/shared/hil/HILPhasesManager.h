@@ -56,7 +56,7 @@ struct Outcomes
     }
 };
 
-class HILPhasesManagerBase : public EventHandler
+class HILPhasesManagerBase : public EventHandler<>
 {
 public:
     explicit HILPhasesManagerBase() {}
