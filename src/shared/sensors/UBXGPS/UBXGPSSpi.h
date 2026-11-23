@@ -55,7 +55,7 @@ public:
      * @param spiBus The SPI bus.
      * @param spiCs The CS pin to lower when we need to sample.
      * @param spiConfig The SPI configuration.
-     * @param sampleRate The GPS sample rate [kHz].
+     * @param sampleRate The GPS sample rate [Hz].
      */
     UBXGPSSpi(SPIBusInterface& spiBus, miosix::GpioPin spiCs,
               SPIBusConfig spiConfig = getDefaultSPIConfig(),
