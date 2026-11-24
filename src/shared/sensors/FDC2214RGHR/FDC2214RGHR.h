@@ -23,13 +23,15 @@
 #include <drivers/i2c/I2C.h>
 #include <sensors/Sensor.h>
 
+#include "FDC2214RGHRData.h"
+
 namespace Boardcore
 {
 
-class FDC2214RGHR : public Sensor<FDC2214RGHR>
+class FDC2214RGHR : public Sensor<CapacityData>
 {
 public:
-    enum class Channel : uint8_t
+    enum class FDC2214RGHRChannel : uint8_t
     {
         CHANNEL_0 = 0,
         CHANNEL_1 = 1,
@@ -39,15 +41,9 @@ public:
     FDC2214RGHR(I2C& i2c, I2CDriver::I2CSlaveConfig i2cConfig);
     bool init() override;
     static constexpr uint16_t DEVICE_ID_VAL = 0x3055;
-    bool setReferenceCount(FDC2214RGHR::Channel channel, uint16_t value);
-    bool setSettleCount(FDC2214RGHR::Channel channel, uint16_t value);
-    bool setClockDividers(FDC2214RGHR::Channel channel, uint16_t value);
-    struct CapacityData
-    {
-        uint64_t temperatureTimestamp = 0;
-        Channel channel               = CHANNEL_0;
-        float capacity                = 0;
-    };
+    bool setReferenceCount(FDC2214RGHRChannel channel, uint16_t value);
+    bool setSettleCount(FDC2214RGHRChannel channel, uint16_t value);
+    bool setClockDividers(FDC2214RGHRChannel channel, uint16_t value);
 
 private:
     bool checkWhoAmI();
@@ -71,8 +67,8 @@ private:
     I2C& bus;
     I2CDriver::I2CSlaveConfig slaveConfig;
 
-    // TODO fixare il return type
     CapacityData sampleImpl() override;
+    float convertRawSample(uint16_t currentMSB, uint16_t currentLSB);
 };
 
 }  // namespace Boardcore
