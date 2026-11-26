@@ -244,15 +244,12 @@ void DMAStream::setup(DMATransaction& transaction)
     // Select the interrupt number
     IRQn_Type irqNumber = DMADefs::irqNumberMapping[static_cast<uint8_t>(id)];
     GlobalIrqLock dLock;
-    if (enableInterrupt)
-    {
+    bool registered = IRQisIrqRegistered(irqNumber); 
+    if (enableInterrupt && !registered)
         IRQregisterIrq(dLock, irqNumber, &DMAStream::IRQhandleInterrupt, this);
-    }
-    else
-    {
+    else if (!enableInterrupt && registered)
         IRQunregisterIrq(dLock, irqNumber, &DMAStream::IRQhandleInterrupt,
                          this);
-    }
 }
 
 void DMAStream::enable()
