@@ -70,8 +70,8 @@ enum class Registers : uint16_t
  */
 enum class Filter : uint8_t
 {
-    ON  = 0b0,
-    OFF = 0b1,
+    ON  = 0,
+    OFF = 1,
 };
 
 enum class FilterK : uint8_t
@@ -94,8 +94,8 @@ enum class FilterK : uint8_t
  */
 enum class NoiseSet : uint8_t
 {
-    FALSE = 0b0,
-    TRUE  = 0b1,
+    FALSE = 0,
+    TRUE  = 1,
 };
 
 /**
@@ -103,8 +103,8 @@ enum class NoiseSet : uint8_t
  */
 enum class DAECompensation : uint8_t
 {
-    ON  = 0b0,
-    OFF = 0b1,
+    ON  = 0,
+    OFF = 1,
 };
 
 /**
@@ -114,8 +114,8 @@ enum class DAECompensation : uint8_t
  */
 enum class DAECSource : uint8_t
 {
-    ANGLECOM = 0b0,
-    ANGLEUNC = 0b1,
+    ANGLECOM = 0,
+    ANGLEUNC = 1,
 };
 
 /**

@@ -114,6 +114,12 @@ public:
      */
     bool disableDAEC();
 
+    /**
+     * @brief This method will just read the error register and log its content.
+     * @param readDiagnostic whether to read diagnostic message register.
+     */
+    void dumpErrorRegister(bool readDiagnostic);
+
 protected:
     AS5047UData sampleImpl() override;
 
@@ -143,12 +149,6 @@ private:
      */
     bool writeAndCheck(const AS5047UDefs::Registers reg, const uint16_t value,
                        SensorErrors errorOnFail);
-
-    /**
-     * @brief This method will just read the error register and log its content.
-     * @param readDiagnostic whether to read diagnostic message register.
-     */
-    void dumpErrorRegister(bool readDiagnostic);
 
     /**
      * @brief Checks if there was an error or a warning at the response given as

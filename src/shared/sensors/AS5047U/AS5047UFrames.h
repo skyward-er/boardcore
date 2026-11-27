@@ -62,7 +62,7 @@ struct SPIFrame16
     {
         raw_t frame = 0;
 
-        frame |= (0b1 << 14);  // read
+        frame |= 0x2000;  // read
         frame |= static_cast<raw_t>(regAddr);
 
         return frame;
@@ -75,9 +75,9 @@ struct SPIFrame16
     static constexpr Response decode(raw_t frame)
     {
         Response resp = {};
-        resp.warning  = (frame >> 15) & 0b1;
-        resp.error    = (frame >> 14) & 0b1;
-        resp.data     = frame & 0x3FFF;
+        resp.warning  = (frame >> 15) & 0x1;
+        resp.error    = (frame >> 14) & 0x1;
+        resp.data     = static_cast<raw_t>(frame & 0x3FFF);
         return resp;
     }
 };
@@ -112,8 +112,8 @@ struct SPIFrame24
 
         for (int i = 15; i >= 0; i--)
         {
-            uint8_t dataBit = (data >> i) & 0b1;
-            uint8_t crcMSB  = (crc >> 7) & 0b1;
+            uint8_t dataBit = (data >> i) & 0x1;
+            uint8_t crcMSB  = (crc >> 7) & 0x1;
 
             crc <<= 1;
 
@@ -126,8 +126,8 @@ struct SPIFrame24
 
     enum class Mode : uint8_t
     {
-        WRITE = 0b0,
-        READ  = 0b1,
+        WRITE = 0,
+        READ  = 1,
     };
 
     /**
@@ -142,9 +142,9 @@ struct SPIFrame24
 
         uint8_t crc = calculateCRC(static_cast<uint16_t>(regAddr));
 
-        frame |= (static_cast<raw_t>(mode) << 22);
-        frame |= (static_cast<raw_t>(regAddr) << 8);
-        frame |= (static_cast<raw_t>(crc));
+        frame |= static_cast<raw_t>(static_cast<raw_t>(mode) << 22);
+        frame |= static_cast<raw_t>(static_cast<raw_t>(regAddr) << 8);
+        frame |= static_cast<raw_t>(crc);
 
         return frame;
     }
@@ -177,7 +177,7 @@ struct SPIFrame24
 
         uint8_t crc = calculateCRC(static_cast<uint16_t>(data));
 
-        frame |= (static_cast<raw_t>(data) << 8);
+        frame |= static_cast<raw_t>(static_cast<raw_t>(data) << 8);
         frame |= (static_cast<raw_t>(crc));
 
         return frame;
@@ -190,8 +190,8 @@ struct SPIFrame24
     static constexpr Response decode(raw_t frame)
     {
         Response resp = {};
-        resp.warning  = (frame >> 23) & 0b1;
-        resp.error    = (frame >> 22) & 0b1;
+        resp.warning  = (frame >> 23) & 0x1;
+        resp.error    = (frame >> 22) & 0x1;
         resp.data     = static_cast<uint16_t>((frame >> 8) & 0xFFFF);
 
         uint8_t crc = static_cast<uint8_t>(frame & 0xFF);

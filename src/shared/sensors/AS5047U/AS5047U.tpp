@@ -45,7 +45,7 @@ typename ReadFrame::raw_t AS5047U<ReadFrame>::transferFrame(
 
     typename ReadFrame::raw_t data = 0;
     for (int i = 0; i < BUFFER_SIZE; i++)
-        data = (data << 8) | buf[i];
+        data = static_cast<ReadFrame::raw_t>(data << 8) | buf[i];
 
     return data;
 }
@@ -170,10 +170,10 @@ bool AS5047U<ReadFrame>::initDisableRegister()
         return false;
 
     uint16_t disableVal =
-        reading.data & 0b0111100;  // na field remains unchanged
-    disableVal |= (0b1);           // UVW OFF
-    disableVal |= (0b1 << 1);      // ABI OFF
-    disableVal |= ((static_cast<uint16_t>(config.filterOn) & 0b1) << 6);
+        reading.data & 0b00111100;  // na field remains unchanged
+    disableVal |= (0x1);            // UVW OFF
+    disableVal |= (0x1 << 1);       // ABI OFF
+    disableVal |= ((static_cast<uint16_t>(config.filterOn) & 0x1) << 6);
 
     return writeAndCheck(AS5047UDefs::Registers::DISABLE, disableVal,
                          SensorErrors::INIT_FAIL);
@@ -188,10 +188,10 @@ bool AS5047U<ReadFrame>::initSettings1Register()
         return false;
 
     uint16_t settings1 =
-        reading.data & 0b1100000;  // last two bits remain unchanged
+        reading.data & 0b01100000;  // last two bits remain unchanged
 
-    settings1 |= ((static_cast<uint16_t>(config.kMax) & 0b111)) |
-                 ((static_cast<uint16_t>(config.kMin) & 0b111) << 3);
+    settings1 |= ((static_cast<uint16_t>(config.kMax) & 0b0111)) |
+                 ((static_cast<uint16_t>(config.kMin) & 0b0111) << 3);
 
     return writeAndCheck(AS5047UDefs::Registers::SETTINGS1, settings1,
                          SensorErrors::INIT_FAIL);
@@ -203,9 +203,9 @@ bool AS5047U<ReadFrame>::initSettings2Register()
     // As ABI, UVW, PWM are not supported, the following values are ignored:
     // IWIDTH, DIR, UVW_ABI, ABI_DEC
     uint16_t settings2 =
-        ((static_cast<uint16_t>(config.noiseSet) & 0b1) << 1) |
-        ((static_cast<uint16_t>(config.daecOn) & 0b1) << 4) |
-        ((static_cast<uint16_t>(config.daecSource) & 0b1) << 6);
+        ((static_cast<uint16_t>(config.noiseSet) & 0x1) << 1) |
+        ((static_cast<uint16_t>(config.daecOn) & 0x1) << 4) |
+        ((static_cast<uint16_t>(config.daecSource) & 0x1) << 6);
 
     return writeAndCheck(AS5047UDefs::Registers::SETTINGS2, settings2,
                          SensorErrors::INIT_FAIL);
@@ -294,9 +294,7 @@ AS5047UData AS5047U<ReadFrame>::sampleImpl()
     Units::Angle::Degree daecAngle = Units::Angle::Degree(
         static_cast<float>(resp.data) * AS5047UDefs::SPI_ANGLE_RES);
 
-    // Returns in radians, similar to AS5047D sensor.
-    return AS5047UData(timestamp,
-                       static_cast<Units::Angle::Radian>(daecAngle).value());
+    return AS5047UData(timestamp, daecAngle);
 }
 
 template <AS5047UFrames::Frame ReadFrame>
@@ -318,16 +316,16 @@ void AS5047U<ReadFrame>::dumpErrorRegister(bool readDiagnostic)
             "P2RAM error: {},"
             "P2RAM warning: {},"
             "Agc warning: {}.",
-            static_cast<bool>((errData >> 10) & 0b1),  // CORDIC Overflow
-            static_cast<bool>((errData >> 9) & 0b1),   // OffCompNotFinished
-            !static_cast<bool>((errData >> 7) & 0b1),  // WDTST
-            static_cast<bool>((errData >> 6) & 0b1),   // CRC error
-            static_cast<bool>((errData >> 5) & 0b1),   // Command error
-            static_cast<bool>((errData >> 4) & 0b1),   // Framing error
-            static_cast<bool>((errData >> 3) & 0b1),   // P2RAM error
-            static_cast<bool>((errData >> 2) & 0b1),   // P2RAM warning
-            static_cast<bool>((errData >> 1) & 0b1),   // MagHalf warning
-            static_cast<bool>(errData & 0b1)           // Agc-warning warning
+            static_cast<bool>((errData >> 10) & 0x1),  // CORDIC Overflow
+            static_cast<bool>((errData >> 9) & 0x1),   // OffCompNotFinished
+            !static_cast<bool>((errData >> 7) & 0x1),  // WDTST
+            static_cast<bool>((errData >> 6) & 0x1),   // CRC error
+            static_cast<bool>((errData >> 5) & 0x1),   // Command error
+            static_cast<bool>((errData >> 4) & 0x1),   // Framing error
+            static_cast<bool>((errData >> 3) & 0x1),   // P2RAM error
+            static_cast<bool>((errData >> 2) & 0x1),   // P2RAM warning
+            static_cast<bool>((errData >> 1) & 0x1),   // MagHalf warning
+            static_cast<bool>(errData & 0x1)           // Agc-warning warning
     );
 
     if (!readDiagnostic)
@@ -352,15 +350,15 @@ void AS5047U<ReadFrame>::dumpErrorRegister(bool readDiagnostic)
             "loops finished: {},"
             "Vdd mode: {}.",
             static_cast<uint8_t>((errData >> 11) & 0b11),  // SPI_CNT
-            static_cast<bool>((errData >> 9) & 0b1),       // AGC_finished
-            static_cast<bool>((errData >> 8) & 0b1),       // OFF comp finished
-            static_cast<bool>((errData >> 7) & 0b1),       // SinOff finished
-            static_cast<bool>((errData >> 6) & 0b1),       // CosOff finished
-            static_cast<bool>((errData >> 5) & 0b1),       // MagHalf flag
-            static_cast<bool>((errData >> 4) & 0b1),       // Comp_h
-            static_cast<bool>((errData >> 3) & 0b1),       // Comp_l
-            static_cast<bool>((errData >> 2) & 0b1),       // cordic overflow
-            static_cast<bool>(errData & 0b1)               // Vdd mode
+            static_cast<bool>((errData >> 9) & 0x1),       // AGC_finished
+            static_cast<bool>((errData >> 8) & 0x1),       // OFF comp finished
+            static_cast<bool>((errData >> 7) & 0x1),       // SinOff finished
+            static_cast<bool>((errData >> 6) & 0x1),       // CosOff finished
+            static_cast<bool>((errData >> 5) & 0x1),       // MagHalf flag
+            static_cast<bool>((errData >> 4) & 0x1),       // Comp_h
+            static_cast<bool>((errData >> 3) & 0x1),       // Comp_l
+            static_cast<bool>((errData >> 2) & 0x1),       // cordic overflow
+            static_cast<bool>(errData & 0x1)               // Vdd mode
     );
 }
 
@@ -388,8 +386,8 @@ bool AS5047U<ReadFrame>::setDAECStatus(AS5047UDefs::DAECompensation daecOn,
         return false;
 
     uint16_t settings2 = reading.data & 0b10101111;  // leave the rest unchanged
-    settings2 |= (static_cast<uint16_t>(daecOn) & 0b1 << 4);
-    settings2 |= (static_cast<uint16_t>(daecSource) & 0b1 << 6);
+    settings2 |= (static_cast<uint16_t>(daecOn) & 0x1 << 4);
+    settings2 |= (static_cast<uint16_t>(daecSource) & 0x1 << 6);
 
     config.daecSource = daecSource;
     config.daecOn     = daecOn;
