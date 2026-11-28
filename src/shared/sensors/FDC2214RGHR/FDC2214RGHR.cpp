@@ -102,6 +102,11 @@ bool FDC2214RGHR::setClockDividers(FDC2214RGHRChannel channel, uint16_t value)
         return false;
     }
 
+    config.channelsConfig[static_cast<uint8_t>(channel)].FinSel =
+        (value >> 12) & 0x3;
+    config.channelsConfig[static_cast<uint8_t>(channel)].FrefDivider =
+        value & 0x3FF;
+
     return true;
 }
 

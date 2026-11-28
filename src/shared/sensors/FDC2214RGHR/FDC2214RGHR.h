@@ -31,6 +31,7 @@ namespace Boardcore
 class FDC2214RGHR : public Sensor<CapacityData>
 {
 public:
+    static constexpr uint16_t DEVICE_ID_VAL = 0x3055;
     enum class FDC2214RGHRChannel : uint8_t
     {
         CHANNEL_0 = 0,
@@ -38,16 +39,28 @@ public:
         CHANNEL_2 = 2,
         CHANNEL_3 = 3,
     };
+
     FDC2214RGHR(I2C& i2c, I2CDriver::I2CSlaveConfig i2cConfig);
     bool init() override;
-    static constexpr uint16_t DEVICE_ID_VAL = 0x3055;
     bool setReferenceCount(FDC2214RGHRChannel channel, uint16_t value);
     bool setSettleCount(FDC2214RGHRChannel channel, uint16_t value);
     bool setClockDividers(FDC2214RGHRChannel channel, uint16_t value);
 
 private:
-    bool checkWhoAmI();
+    struct Config
+    {
+        uint32_t fClk;  // TODO: capire chi lo setta
+        struct ChannelConfig
+        {
+            uint8_t FinSel;
+            uint16_t FrefDivider;
+        };
+        ChannelConfig channelsConfig[4];
+    };
+    Config config;
+
     bool initialized = false;
+
     enum Registers : uint8_t
     {
         DATA_CHANNEL_BASE     = 0x00,
@@ -67,8 +80,10 @@ private:
     I2C& bus;
     I2CDriver::I2CSlaveConfig slaveConfig;
 
+    bool checkWhoAmI();
     CapacityData sampleImpl() override;
-    float convertRawSample(uint16_t currentMSB, uint16_t currentLSB);
+    float convertRawSample(uint16_t currentMSB, uint16_t currentLSB,
+                           uint8_t channel);
 };
 
 }  // namespace Boardcore
