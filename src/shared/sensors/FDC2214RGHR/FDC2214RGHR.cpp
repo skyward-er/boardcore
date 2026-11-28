@@ -110,6 +110,8 @@ float convertRawSample(uint16_t currentMSB, uint16_t currentLSB)
     // struttura dati contente questi valori per ogni canale. Però spreca spazio
     // se si usa solo 1ch Chiedere a Siro: quanti canali servono? ha senso
     // creare overhead di memoria per questo?
+
+    // TODO: guardare capitolo 7 per configurazioni
 }
 
 }  // namespace Boardcore
