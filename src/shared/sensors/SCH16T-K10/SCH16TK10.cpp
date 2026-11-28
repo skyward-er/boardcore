@@ -28,7 +28,7 @@ namespace Boardcore
 using SCH16TK10Frames::SPIFrame32;
 using SCH16TK10Frames::SPIFrame48;
 
-template <typename Frame>
+template <F Frame>
 typename Frame::raw_t SCH16TK10<Frame>::transferFrame(
     typename Frame::raw_t frame)
 {
@@ -50,7 +50,7 @@ typename Frame::raw_t SCH16TK10<Frame>::transferFrame(
     return data;
 }
 
-template <typename Frame>
+template <F Frame>
 void SCH16TK10<Frame>::writeRegister(SCH16TK10Defs::Register target,
                                      uint32_t data)
 {
@@ -65,7 +65,7 @@ void SCH16TK10<Frame>::writeRegister(SCH16TK10Defs::Register target,
     }
 }
 
-template <typename Frame>
+template <F Frame>
 typename Frame::Response SCH16TK10<Frame>::readRegister(
     SCH16TK10Defs::Register target)
 {
@@ -79,14 +79,14 @@ typename Frame::Response SCH16TK10<Frame>::readRegister(
     return resp;
 }
 
-template <typename Frame>
+template <F Frame>
 bool SCH16TK10<Frame>::checkWhoAmI()
 {
     auto resp = readRegister(SCH16TK10Defs::Register::COMP_ID);
     return resp.checkCRC && resp.data == SCH16TK10Defs::WHOAMI;
 }
 
-template <typename Frame>
+template <F Frame>
 bool SCH16TK10<Frame>::testWrite()
 {
     writeRegister(SCH16TK10Defs::Register::SYS_TEST, 1);
@@ -105,7 +105,7 @@ bool SCH16TK10<Frame>::testWrite()
 }
 
 // Add logger error messages
-template <typename Frame>
+template <F Frame>
 bool SCH16TK10<Frame>::checkStatus()
 {
     auto resp = readRegister(SCH16TK10Defs::Register::STAT_SUM);
@@ -159,7 +159,7 @@ bool SCH16TK10<Frame>::checkStatus()
     return true;
 }
 
-template <typename Frame>
+template <F Frame>
 bool SCH16TK10<Frame>::checkConfig()
 {
     // Only checking written values -> Might want to expand also to all
@@ -179,7 +179,7 @@ bool SCH16TK10<Frame>::checkConfig()
     return true;
 }
 
-template <typename Frame>
+template <F Frame>
 bool SCH16TK10<Frame>::selfTest()
 {
     isInit = false;
@@ -190,7 +190,7 @@ bool SCH16TK10<Frame>::selfTest()
     return init();
 }
 
-template <typename Frame>
+template <F Frame>
 bool SCH16TK10<Frame>::init()
 {
     // Set up control registers
@@ -233,7 +233,7 @@ bool SCH16TK10<Frame>::init()
 }
 
 // Might want to check crc and error flags in the packet
-template <typename Frame>
+template <F Frame>
 SCH16TK10Data SCH16TK10<Frame>::sampleImpl()
 {
     SCH16TK10Data data            = {};
