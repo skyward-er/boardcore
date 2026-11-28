@@ -236,8 +236,8 @@ bool SCH16TK10<Frame>::init()
 template <F Frame>
 SCH16TK10Data SCH16TK10<Frame>::sampleImpl()
 {
-    SCH16TK10Data data            = {};
-    bool valid                    = true;
+    SCH16TK10Data data = {};
+    bool valid         = true;
 
     auto read = [&](SCH16TK10Defs::Register target, auto convert,
                     float sensitivity) -> float
@@ -257,12 +257,12 @@ SCH16TK10Data SCH16TK10<Frame>::sampleImpl()
     data.accelerationZ = read(SCH16TK10Defs::Register::ACC_Z1, Frame::toFloat,
                               Frame::ACC_SENSITIVITY);
 
-    data.angularSpeedX = read(SCH16TK10Defs::Register::RATE_X1, Frame::toFloatGyro,
-                              Frame::RATE_SENSITIVITY);
-    data.angularSpeedY = read(SCH16TK10Defs::Register::RATE_Y1, Frame::toFloatGyro,
-                              Frame::RATE_SENSITIVITY);
-    data.angularSpeedZ = read(SCH16TK10Defs::Register::RATE_Z1, Frame::toFloatGyro,
-                              Frame::RATE_SENSITIVITY);
+    data.angularSpeedX = read(SCH16TK10Defs::Register::RATE_X1,
+                              Frame::toFloatGyro, Frame::RATE_SENSITIVITY);
+    data.angularSpeedY = read(SCH16TK10Defs::Register::RATE_Y1,
+                              Frame::toFloatGyro, Frame::RATE_SENSITIVITY);
+    data.angularSpeedZ = read(SCH16TK10Defs::Register::RATE_Z1,
+                              Frame::toFloatGyro, Frame::RATE_SENSITIVITY);
 
     data.temperature = read(SCH16TK10Defs::Register::TEMP, Frame::toFloatTemp,
                             Frame::TEMP_SENSITIVITY);

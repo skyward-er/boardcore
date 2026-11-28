@@ -33,8 +33,6 @@ struct SCH16TK10Data : public AccelerometerData,
                        public GyroscopeData,
                        public TemperatureData
 {
-    
-
     SCH16TK10Data()
         : AccelerometerData{0, 0.0f, 0.0f, 0.0f},
           GyroscopeData{0, 0.0f, 0.0f, 0.0f}, TemperatureData{0, 0.0f} {};

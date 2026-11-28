@@ -136,7 +136,7 @@ struct SPIFrame32
 
     static constexpr float toFloatGyro(uint32_t data)
     {
-       return toFloat(data) * Constants::DEGREES_TO_RADIANS;
+        return toFloat(data) * Constants::DEGREES_TO_RADIANS;
     }
 
     /**
