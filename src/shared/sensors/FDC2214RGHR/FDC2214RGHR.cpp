@@ -1,5 +1,7 @@
 #include "FDC2214RGHR.h"
 
+#include <drivers/timer/TimestampTimer.h>
+
 namespace Boardcore
 {
 
@@ -13,6 +15,16 @@ bool FDC2214RGHR::init()
         lastError = SensorErrors::ALREADY_INIT;
         return false;
     }
+
+    // Resetta il sensore e lo fa partire da uno stato  noto. 0x8000 e' la
+    // configurazione richiesta
+    // TODO: levare numero magico
+    if (!bus.writeRegister16(slaveConfig, RESET_DEV, 0x8000))
+    {
+        lastError = SensorErrors::BUS_FAULT;
+        return false;
+    }
+
     if (!checkWhoAmI())
     {
         lastError = SensorErrors::INVALID_WHOAMI;
@@ -95,23 +107,27 @@ bool FDC2214RGHR::setClockDividers(FDC2214RGHRChannel channel, uint16_t value)
 
 CapacityData FDC2214RGHR::sampleImpl()
 {
+    CapacityData data;
+    data.capacityTimestamp = TimestampTimer::getTimestamp();
     uint16_t currentMSB;
     uint16_t currentLSB;
-    bus.readRegister16(slaveConfig, DATA_CHANNEL_BASE, currentMSB);
-    bus.readRegister16(slaveConfig, DATA_LSB_CHANNEL_BASE, currentLSB);
-    convertRawSample(currentMSB, currentLSB);
+    for (int i = 0; i < 4; i++)
+    {
+        bus.readRegister16(slaveConfig, DATA_CHANNEL_BASE + i * 2, currentMSB);
+        bus.readRegister16(slaveConfig, DATA_LSB_CHANNEL_BASE + i * 2,
+                           currentLSB);
+        data.capacityChannel[i] = convertRawSample(currentMSB, currentLSB, i);
+    }
+    return data;
 }
 
-float convertRawSample(uint16_t currentMSB, uint16_t currentLSB)
+float FDC2214RGHR::convertRawSample(uint16_t currentMSB, uint16_t currentLSB,
+                                    uint8_t channel)
 {
-    // TODO: DATA (MSB+LSB) sono il rapporto tra le frequenze: DATA=(fSensor *
-    // 2^28)/(fRef). Per ritornare un valore in picoFarad mi servono fSensor ed
-    // fRef. Invece che leggerle ad ogni sample sarebbe meglio avere una
-    // struttura dati contente questi valori per ogni canale. Però spreca spazio
-    // se si usa solo 1ch Chiedere a Siro: quanti canali servono? ha senso
-    // creare overhead di memoria per questo?
-
-    // TODO: guardare capitolo 7 per configurazioni
+    uint32_t data       = ((uint32_t)(currentMSB & 0x0FFF) << 16) | currentLSB;
+    uint8_t finSel      = config.channelsConfig[channel].FinSel;
+    uint8_t frefDivider = config.channelsConfig[channel].FrefDivider;
+    return (finSel * (config.fClk / frefDivider) * data) / (2 ^ 28);
 }
 
 }  // namespace Boardcore
