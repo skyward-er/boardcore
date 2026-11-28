@@ -294,7 +294,7 @@ AS5047UData AS5047U<ReadFrame>::sampleImpl()
     Units::Angle::Degree daecAngle = Units::Angle::Degree(
         static_cast<float>(resp.data) * AS5047UDefs::SPI_ANGLE_RES);
 
-    return AS5047UData(timestamp, daecAngle);
+    return AS5047UData(timestamp, daecAngle.value());
 }
 
 template <AS5047UFrames::Frame ReadFrame>
