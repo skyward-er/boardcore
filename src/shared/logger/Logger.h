@@ -261,7 +261,7 @@ private:
     static constexpr int maxMappingSize = 1024;  ///< Limit on mapping
     static constexpr int numRecords     = 512;   ///< Size of record queue
     static constexpr int numMappings    = 32;    ///< Size of mappings queue
-    static constexpr int numBuffers     = 8;     ///< Number of buffers
+    static constexpr int numBuffers     = 32;    ///< Number of buffers
     static constexpr int bufferSize     = 64 * 1024;  ///< Size of buffers
 #else
     static constexpr int maxRecordSize  = 512;       ///< Limit on data
