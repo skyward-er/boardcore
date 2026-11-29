@@ -88,12 +88,12 @@ struct LSM6DSV320XConfig
     // Gyroscope full scale
     enum class GYR_FULLSCALE : uint8_t
     {
-        DPS_125  = 0b000,
-        DPS_250  = 0b001,
-        DPS_500  = 0b010,
-        DPS_1000 = 0b011,
-        DPS_2000 = 0b100,
-        DPS_4000 = 0b101
+        DPS_125  = 0b0000,
+        DPS_250  = 0b0001,
+        DPS_500  = 0b0010,
+        DPS_1000 = 0b0011,
+        DPS_2000 = 0b0100,
+        DPS_4000 = 0b1100
     };
 
     // Gyroscope operating mode

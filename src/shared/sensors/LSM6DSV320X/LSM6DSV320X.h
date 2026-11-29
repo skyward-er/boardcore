@@ -86,7 +86,7 @@ private:
      */
     std::array<LSM6DSV320XDefs::RawFifoData,
                LSM6DSV320XDefs::SENSOR_FIFO_SIZE>
-        rawFifo;
+        rawFifo{};
 
     PrintLogger logger = Logging::getLogger("lsm6dsv320x");
 
@@ -220,4 +220,4 @@ private:
     float getSensorTimestampResolution();
 };
 
-}  // namespace Boardcore // namespace Boardcore
+}  // namespace Boardcore

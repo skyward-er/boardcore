@@ -5,7 +5,6 @@
 #include <utils/Constants.h>
 #include <utils/Debug.h>
 
-#include <algorithm>
 #include <cmath>
 
 namespace Boardcore
@@ -85,6 +84,125 @@ bool LSM6DSV320X::init()
 
 bool LSM6DSV320X::checkConfig()
 {
+    using LowGMode = LSM6DSV320XConfig::LOW_G_OPERATING_MODE;
+    using LowGOdr  = LSM6DSV320XConfig::LOW_G_ODR;
+    using GyrMode  = LSM6DSV320XConfig::GYR_OPERATING_MODE;
+    using GyrOdr   = LSM6DSV320XConfig::GYR_ODR;
+
+    // 1. High-Accuracy mode mutual compatibility
+    const bool lowGHighAcc = (config.opModeLowG == LowGMode::HIGH_ACCURACY);
+    const bool gyrHighAcc  = (config.opModeGyr == GyrMode::HIGH_ACCURACY);
+
+    if (lowGHighAcc && config.odrGyr != GyrOdr::POWER_DOWN &&
+        (config.opModeGyr == GyrMode::LOW_POWER ||
+         config.opModeGyr == GyrMode::SLEEP))
+    {
+        LOG_ERR(logger, "Incompatible Gyr mode when Low-G is in HIGH_ACCURACY");
+        return false;
+    }
+
+    if (gyrHighAcc && config.odrLowG != LowGOdr::POWER_DOWN &&
+        (config.opModeLowG == LowGMode::LOW_POWER_1 ||
+         config.opModeLowG == LowGMode::LOW_POWER_2 ||
+         config.opModeLowG == LowGMode::LOW_POWER_3 ||
+         config.opModeLowG == LowGMode::NORMAL))
+    {
+        LOG_ERR(logger, "Incompatible Low-G mode when Gyr is in HIGH_ACCURACY");
+        return false;
+    }
+
+    // 2. Low-G ODR vs Operating Mode constraints
+    if (config.odrLowG != LowGOdr::POWER_DOWN)
+    {
+        switch (config.opModeLowG)
+        {
+            case LowGMode::HIGH_PERFORMANCE:
+                // Supports all ODRs from 1.875 Hz to 7680 Hz
+                break;
+
+            case LowGMode::HIGH_ACCURACY:
+                if (config.odrLowG < LowGOdr::HZ_15)
+                {
+                    LOG_ERR(logger, "Low-G HIGH_ACCURACY requires ODR >= 15 Hz");
+                    return false;
+                }
+                break;
+
+            case LowGMode::ODR_TRIGGERED:
+                if (config.odrLowG < LowGOdr::HZ_15 ||
+                    config.odrLowG > LowGOdr::HZ_960)
+                {
+                    LOG_ERR(logger,
+                            "Low-G ODR_TRIGGERED requires 15 Hz <= ODR <= 960 Hz");
+                    return false;
+                }
+                break;
+
+            case LowGMode::LOW_POWER_1:
+            case LowGMode::LOW_POWER_2:
+            case LowGMode::LOW_POWER_3:
+                if (config.odrLowG > LowGOdr::HZ_240)
+                {
+                    LOG_ERR(logger, "Low-G LOW_POWER requires ODR <= 240 Hz");
+                    return false;
+                }
+                break;
+
+            case LowGMode::NORMAL:
+                if (config.odrLowG < LowGOdr::HZ_7_5 ||
+                    config.odrLowG > LowGOdr::HZ_1920)
+                {
+                    LOG_ERR(logger,
+                            "Low-G NORMAL requires 7.5 Hz <= ODR <= 1920 Hz");
+                    return false;
+                }
+                break;
+        }
+    }
+
+    // 3. Gyroscope ODR vs Operating Mode constraints
+    if (config.odrGyr != GyrOdr::POWER_DOWN)
+    {
+        switch (config.opModeGyr)
+        {
+            case GyrMode::HIGH_PERFORMANCE:
+                // Supports all ODRs from 7.5 Hz to 7680 Hz
+                break;
+
+            case GyrMode::HIGH_ACCURACY:
+            case GyrMode::ODR_TRIGGERED:
+                if (config.odrGyr < GyrOdr::HZ_15)
+                {
+                    LOG_ERR(logger,
+                            "Gyroscope HIGH_ACCURACY/ODR_TRIGGERED requires ODR >= 15 Hz");
+                    return false;
+                }
+                break;
+
+            case GyrMode::LOW_POWER:
+                if (config.odrGyr > GyrOdr::HZ_240)
+                {
+                    LOG_ERR(logger, "Gyroscope LOW_POWER requires ODR <= 240 Hz");
+                    return false;
+                }
+                break;
+
+            case GyrMode::SLEEP:
+                // Sleep keeps the sensing chain powered without data output
+                break;
+        }
+    }
+
+    // 4. High-G FIFO batching requires High-G accelerometer to be powered on
+    if (config.fifoHighGBatchEnabled &&
+        config.odrHighG == LSM6DSV320XConfig::HIGH_G_ODR::POWER_DOWN)
+    {
+        LOG_ERR(logger,
+                "High-G FIFO batching enabled while High-G is in POWER_DOWN");
+        return false;
+    }
+
+    return true;
 }
 
 void LSM6DSV320X::initLowG()
@@ -679,7 +797,7 @@ LSM6DSV320XData LSM6DSV320X::getSensorData()
 
     LSM6DSV320XData data;
 
-    const uint64_t t                 = TimestampTimer::getTimestamp();
+    const uint64_t now                 = TimestampTimer::getTimestamp();
     data.lowG.accelerationTimestamp    = now;
     data.highG.accelerationTimestamp   = now;
     data.gyroscope.angularSpeedTimestamp = now;
@@ -732,8 +850,7 @@ LSM6DSV320XData LSM6DSV320X::sampleImpl()
     }
 }
 
-float LSM6DSV320X::readFloat16(LSM6DSV320XDefs::Registers lowReg,
-                               LSM6DSV320XDefs::Registers highReg)
+float LSM6DSV320X::readFloat16(LSM6DSV320XDefs::Registers lowReg, LSM6DSV320XDefs::Registers highReg)
 {
     SPITransaction transaction{spiSlave};
 
@@ -744,8 +861,7 @@ float LSM6DSV320X::readFloat16(LSM6DSV320XDefs::Registers lowReg,
     return static_cast<float>(sample);
 }
 
-int16_t LSM6DSV320X::readInt16(LSM6DSV320XDefs::Registers lowReg,
-                               LSM6DSV320XDefs::Registers highReg)
+int16_t LSM6DSV320X::readInt16(LSM6DSV320XDefs::Registers lowReg, LSM6DSV320XDefs::Registers highReg)
 {
     SPITransaction transaction{spiSlave};
 
@@ -822,7 +938,8 @@ void LSM6DSV320X::readFromFifo()
     for (uint16_t i = 0; i < numSamples; ++i)
     {
         const uint8_t sensorTag =
-            rawFifo[i].tag & LSM6DSV320XDefs::FIFO_TAG_MASK;
+            (rawFifo[i].tag & LSM6DSV320XDefs::FIFO_TAG_MASK) >>
+            LSM6DSV320XDefs::FIFO_TAG_SHIFT;
         const uint8_t timeslotTag =
             (rawFifo[i].tag & LSM6DSV320XDefs::FIFO_TAG_COUNTER_MASK) >>
             LSM6DSV320XDefs::FIFO_TAG_COUNTER_SHIFT;
@@ -920,9 +1037,14 @@ void LSM6DSV320X::readFromFifo()
         }
     }
 
-    // Flush any remaining timeslots that were populated at the end of the FIFO
-    // batch without being followed by another TIMESTAMP record
-    for (uint8_t s = 0; s < LSM6DSV320XDefs::FIFO_TIMESLOT_NUMBER; ++s)
+    // Flush any remaining timeslots in chronological order
+    std::array<uint8_t, LSM6DSV320XDefs::FIFO_TIMESLOT_NUMBER> slotOrder = {
+        0, 1, 2, 3};
+    std::sort(slotOrder.begin(), slotOrder.end(),
+              [&timeslots](uint8_t a, uint8_t b)
+              { return timeslots[a].slotTimestamp < timeslots[b].slotTimestamp; });
+
+    for (uint8_t s : slotOrder)
     {
         if (timeslots[s].lowGPresent || timeslots[s].highGPresent ||
             timeslots[s].gyrPresent || timeslots[s].tempPresent)
@@ -930,9 +1052,6 @@ void LSM6DSV320X::readFromFifo()
             pushIntoFifo(timeslots[s], idxFifo);
         }
     }
-
-    // Update timestamp base values
-    correlateTimestamps();
 
     lastFifoLevel = idxFifo;
 }

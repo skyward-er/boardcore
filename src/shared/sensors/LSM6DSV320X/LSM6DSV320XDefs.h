@@ -23,10 +23,11 @@ struct LSM6DSV320XDefs
     static constexpr float GYR_SELF_TEST_MIN   = 150.0f;
     static constexpr float GYR_SELF_TEST_MAX   = 700.0f;
 
-    // FIFO tag masks
-    static constexpr uint8_t FIFO_TAG_MASK          = 0x1F;
-    static constexpr uint8_t FIFO_TAG_COUNTER_MASK  = 0x60;
-    static constexpr uint8_t FIFO_TAG_COUNTER_SHIFT = 5;
+    // FIFO tag masks (bits [7:3] = TAG_SENSOR, bits [2:1] = TAG_CNT, bit 0 = PARITY)
+    static constexpr uint8_t FIFO_TAG_MASK          = 0xF8;
+    static constexpr uint8_t FIFO_TAG_SHIFT         = 3;
+    static constexpr uint8_t FIFO_TAG_COUNTER_MASK  = 0x06;
+    static constexpr uint8_t FIFO_TAG_COUNTER_SHIFT = 1;
 
     // Registers addresses
     enum class Registers : uint8_t
