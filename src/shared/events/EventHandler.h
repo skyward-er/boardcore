@@ -66,6 +66,8 @@ protected:
 private:
     int totalEventsCount = 0;
     int maxQueueSize     = 0;
+
+    PrintLogger logger = Logging::getLogger("eventhandler");
 };
 
 template <uint8_t QueueSize>
