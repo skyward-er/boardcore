@@ -29,11 +29,8 @@ namespace Boardcore
 
 struct CapacityData
 {
-    uint64_t temperatureTimestamp = 0;
-    float capacityChannel0        = 0;
-    float capacityChannel1        = 0;
-    float capacityChannel2        = 0;
-    float capacityChannel3        = 0;
+    uint64_t capacityTimestamp = 0;
+    float capacityChannel[4];
 };
 
 }  // namespace Boardcore

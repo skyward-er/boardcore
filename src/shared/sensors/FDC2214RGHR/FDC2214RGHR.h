@@ -45,6 +45,12 @@ public:
     bool setReferenceCount(FDC2214RGHRChannel channel, uint16_t value);
     bool setSettleCount(FDC2214RGHRChannel channel, uint16_t value);
     bool setClockDividers(FDC2214RGHRChannel channel, uint16_t value);
+    uint16_t getStatus();
+    bool setErrorConfig(uint16_t value);
+    bool setConfig(uint16_t value);
+    bool setMuxConfig(uint16_t value);
+    bool reset();
+    bool setDriveCurrent(FDC2214RGHRChannel channel, uint16_t value);
 
 private:
     struct Config
@@ -68,6 +74,7 @@ private:
         RCOUNT_BASE           = 0x08,  // 4 registri 0x08-0x0B
         SETTLECOUNT_BASE      = 0x10,  // 4 registri 0x10-0x13
         CLOCK_DIVIDERS_BASE   = 0x14,  // 4 registri 0x14-0x17
+        STATUS                = 0x18,
         ERROR_CONFIG          = 0x19,
         CONFIG                = 0x1A,
         MUX_CONFIG            = 0x1B,
