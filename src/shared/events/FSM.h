@@ -31,7 +31,7 @@
 namespace Boardcore
 {
 
-template <class T, size_t QueueSize = DEFAULT_SIZE>
+template <class T, uint8_t QueueSize = DEFAULT_SIZE>
 class FSM : public EventHandler<QueueSize>
 {
 public:
@@ -58,7 +58,7 @@ private:
     Event specialEvent;
 };
 
-template <class T, size_t QueueSize>
+template <class T, uint8_t QueueSize>
 FSM<T, QueueSize>::FSM(void (T::*initialState)(const Event&),
                        unsigned int stacksize, miosix::Priority priority)
     : EventHandler<QueueSize>(stacksize, priority)
@@ -68,10 +68,10 @@ FSM<T, QueueSize>::FSM(void (T::*initialState)(const Event&),
     this->postEvent(specialEvent);
 }
 
-template <class T, size_t QueueSize>
-FSM<T, QueueSize>::~FSM(){};
+template <class T, uint8_t QueueSize>
+FSM<T, QueueSize>::~FSM() {};
 
-template <class T, size_t QueueSize>
+template <class T, uint8_t QueueSize>
 void FSM<T, QueueSize>::transition(void (T::*nextState)(const Event&))
 {
     specialEvent = EV_EXIT;
@@ -81,13 +81,13 @@ void FSM<T, QueueSize>::transition(void (T::*nextState)(const Event&))
     (static_cast<T*>(this)->*state)(specialEvent);
 }
 
-template <class T, size_t QueueSize>
+template <class T, uint8_t QueueSize>
 bool FSM<T, QueueSize>::testState(void (T::*testState)(const Event&))
 {
     return (this->state == testState);
 }
 
-template <class T, size_t QueueSize>
+template <class T, uint8_t QueueSize>
 void FSM<T, QueueSize>::handleEvent(const Event& e)
 {
     (static_cast<T*>(this)->*state)(e);

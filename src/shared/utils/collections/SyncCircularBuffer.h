@@ -36,11 +36,11 @@ using miosix::Lock;
 namespace Boardcore
 {
 
-static constexpr size_t DEFAULT_SIZE = 20;
+static constexpr uint8_t DEFAULT_SIZE = 128;
 /**
  * Implementation of a synchronized circular buffer
  */
-template <typename T, size_t Size = DEFAULT_SIZE>
+template <typename T, uint8_t Size = DEFAULT_SIZE>
 class SyncCircularBuffer
 {
 public:
@@ -57,9 +57,9 @@ public:
         cv.signal();
     }
 
-    size_t getByteSize() const { return sizeof(T) * Size; }
+    int getByteSize() const { return sizeof(T) * Size; }
 
-    size_t tryPut(const T& elem)
+    int tryPut(const T& elem)
     {
         Lock<FastMutex> l(mutex);
         assert(!buffer.isFull() && "Buffer overflow");

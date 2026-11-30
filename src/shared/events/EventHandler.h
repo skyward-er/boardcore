@@ -41,7 +41,7 @@ public:
     virtual void postEvent(const Event& ev) = 0;
 };
 
-template <size_t QueueSize = DEFAULT_SIZE>
+template <uint8_t QueueSize = DEFAULT_SIZE>
 class EventHandler : public EventHandlerBase, public ActiveObject
 {
 public:
@@ -54,7 +54,7 @@ public:
 
     void stop() override;
 
-    size_t getQueueByteSize() const { return eventList.getByteSize(); }
+    int getQueueByteSize() const { return eventList.getByteSize(); }
 
 protected:
     virtual void handleEvent(const Event& ev) = 0;
@@ -64,38 +64,38 @@ protected:
     SyncCircularBuffer<Event, QueueSize> eventList;
 
 private:
-    size_t totalEventsCount = 0;
-    size_t maxQueueSize     = 0;
+    int totalEventsCount = 0;
+    int maxQueueSize     = 0;
 };
 
-template <size_t QueueSize>
+template <uint8_t QueueSize>
 inline EventHandler<QueueSize>::EventHandler(unsigned int stacksize,
                                              miosix::Priority priority)
     : ActiveObject(stacksize, priority)
 {
 }
 
-template <size_t QueueSize>
-inline EventHandler<QueueSize>::~EventHandler(){};
+template <uint8_t QueueSize>
+inline EventHandler<QueueSize>::~EventHandler() {};
 
-template <size_t QueueSize>
+template <uint8_t QueueSize>
 inline void EventHandler<QueueSize>::postEvent(const Event& ev)
 {
-    size_t currentSize = eventList.tryPut(ev);
+    int currentSize = eventList.tryPut(ev);
     totalEventsCount++;
 
     if (currentSize > maxQueueSize)
     {
-        maxQueueSize = currentSize;
-        TRACE(
-            "[EventHandler %p] Max queue size: %zu / %zu (bytes: %zu, total "  // %p indirizzo di memoria
-            "events: %zu)\n",
+        LOG_DEBUG(
+            logger,
+            "[EventHandler {}] Max queue size: {} / {} (bytes: {}, total "  // %p indirizzo di memoria
+            "events: {})\n",
             static_cast<void*>(this), maxQueueSize, QueueSize,
             getQueueByteSize(), totalEventsCount);
     }
 }
 
-template <size_t QueueSize>
+template <uint8_t QueueSize>
 inline void EventHandler<QueueSize>::stop()
 {
     if (isRunning())
@@ -109,7 +109,7 @@ inline void EventHandler<QueueSize>::stop()
     }
 }
 
-template <size_t QueueSize>
+template <uint8_t QueueSize>
 inline void EventHandler<QueueSize>::run()
 {
     while (!shouldStop())

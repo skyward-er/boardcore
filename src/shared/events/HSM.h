@@ -46,7 +46,7 @@ enum State
     SUPER,  ///< A transition to a parent state was taken.
 };
 
-template <class T, size_t QueueSize = DEFAULT_SIZE>
+template <class T, uint8_t QueueSize = DEFAULT_SIZE>
 class HSM : public EventHandler<QueueSize>
 {
 public:
