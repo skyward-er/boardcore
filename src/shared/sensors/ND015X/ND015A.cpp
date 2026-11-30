@@ -160,7 +160,9 @@ ND015XData ND015A::sampleImpl()
     uint16_t configBytes;
     memcpy(&configBytes, &sensorSettings, sizeof(configBytes));
 
-    uint16_t spiDataIn = 0;
+    uint32_t spiDataOut = static_cast<uint32_t>(configBytes) << 16 | 0x0000;
+
+    uint32_t spiDataIn = 0;
     {
         SPITransaction spi(slave);
         spiDataIn = spi.transfer32(spiDataOut);
