@@ -76,7 +76,7 @@ inline EventHandler<QueueSize>::EventHandler(unsigned int stacksize,
 }
 
 template <uint8_t QueueSize>
-inline EventHandler<QueueSize>::~EventHandler() {};
+inline EventHandler<QueueSize>::~EventHandler(){};
 
 template <uint8_t QueueSize>
 inline void EventHandler<QueueSize>::postEvent(const Event& ev)
