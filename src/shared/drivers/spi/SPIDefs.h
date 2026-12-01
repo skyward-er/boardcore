@@ -22,8 +22,8 @@
 
 #pragma once
 
-#include <interfaces/arch_registers.h>
 #include <drivers/dma/DMADefs.h>
+#include <interfaces/arch_registers.h>
 
 #include <cstdint>
 
@@ -87,43 +87,39 @@ enum class ClockDivider : uint8_t
     DIV_256 = SPI_CR1_BR
 };
 
-constexpr uint16_t to_divider_value(ClockDivider div)
+/* @return The actual integer clock divider value based on the enum value.
+ */
+constexpr uint16_t getClockDivider(ClockDivider divider)
 {
-    switch (div)
-    {
-        case ClockDivider::DIV_2:
-            return 2;
-        case ClockDivider::DIV_4:
-            return 4;
-        case ClockDivider::DIV_8:
-            return 8;
-        case ClockDivider::DIV_16:
-            return 16;
-        case ClockDivider::DIV_32:
-            return 32;
-        case ClockDivider::DIV_64:
-            return 64;
-        case ClockDivider::DIV_128:
-            return 128;
-        case ClockDivider::DIV_256:
-            return 256;
-    }
-    return 2;  // Default to DIV_2 if an invalid value is provided
+    // SPI::ClockDivider uses the STM32 register bit-pattern (0, 8, 16... 56)
+    // Every increment of 8 in the pattern represents a doubling of the divider
+    // (2, 4, 8... 256). We want to map the bit-pattern to the actual
+    // divider value without using a switch or a lookup table, we do so by
+    // shifting the bit-pattern right by 3 (dividing by 8) and adding 1.
+    // This gives us the exponent to which 2 must be raised to get the divider
+    // value.
+    // e.g. DIV_16 has bit-pattern 0x18 (0x18 = 24 = 0b11000)
+    // (0b11000 >> 3) + 1 = 0b11 + 1 = 3 + 1 = 4 -> 2^4 = 16
+
+    return static_cast<uint16_t>(
+        1u << ((static_cast<uint32_t>(divider) >> 3) + 1));
 }
 
+/* @return The actual integer SPI number value.
+ */
 constexpr uint8_t getSPInum(SPI_TypeDef* spi)
 {
-    if(spi == SPI1)
+    if (spi == SPI1)
         return 1;
-    else if(spi == SPI2)
+    else if (spi == SPI2)
         return 2;
-    else if(spi == SPI3)
+    else if (spi == SPI3)
         return 3;
-    else if(spi == SPI4)
+    else if (spi == SPI4)
         return 4;
-    //else if(spi == SPI5)
-    //    return 5;
-    else if(spi == SPI6)
+    // else if(spi == SPI5)
+    //     return 5;
+    else if (spi == SPI6)
         return 6;
     else
         return 0;  // Invalid SPI peripheral
@@ -162,8 +158,8 @@ constexpr DMADefs::Peripherals getSPIrxDMAPeripheral(SPI_TypeDef* spi)
             return DMADefs::Peripherals::PE_SPI3_RX;
         case 4:
             return DMADefs::Peripherals::PE_SPI4_RX;
-        //case 5:
-        //    return DMADefs::Peripherals::PE_SPI5_RX;
+        // case 5:
+        //     return DMADefs::Peripherals::PE_SPI5_RX;
         case 6:
             return DMADefs::Peripherals::PE_SPI6_RX;
         default:

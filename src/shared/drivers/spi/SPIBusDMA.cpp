@@ -36,7 +36,7 @@ SPIBusDMA::SPIBusDMA(SPI_TypeDef* spi, DMAStreamGuard&& txStream,
     // Compute the dma threshold based on the current APB bus clock speed
     auto apb           = ClockUtils::getPeripheralBus(spi);
     uint32_t apbClock  = ClockUtils::getAPBPeripheralsClock(apb);  // [Hz]
-    uint16_t divider   = to_divider_value(config.clockDivider);    // [2...256]
+    uint16_t divider   = getClockDivider(config.clockDivider);     // [2...256]
     uint32_t byteSpeed = apbClock / divider / 8;                   // [bytes/s]
 
     dmaThreshold = maxCpuTime.count() * byteSpeed / 1'000'000;
@@ -59,7 +59,7 @@ void SPIBusDMA::configure(const SPIBusConfig& newConfig)
     // clock speed
     auto apb           = ClockUtils::getPeripheralBus(spi);
     uint32_t apbClock  = ClockUtils::getAPBPeripheralsClock(apb);  // [Hz]
-    uint16_t divider   = to_divider_value(config.clockDivider);    // [2...256]
+    uint16_t divider   = getClockDivider(config.clockDivider);     // [2...256]
     uint32_t byteSpeed = apbClock / divider / 8;                   // [bytes/s]
 
     dmaThreshold = maxCpuTime.count() * byteSpeed / 1'000'000;
@@ -122,7 +122,7 @@ void SPIBusDMA::transfer(const uint8_t* txData, uint8_t* rxData, size_t size)
     SPI::Enable(spi);  // <-- Transfer starts here
 
     auto timeout = maxByteTime * size;
-    TRACE("timeout: %llu ns\n", timeout);
+    TRACE("timeout: %llu us\n", timeout);
     bool transferCompleted = rxStream->timedWaitForTransferComplete(timeout);
     (void)transferCompleted;  // Avoid unused variable warning in release builds
 
@@ -188,28 +188,11 @@ bool SPIBusDMA::shouldUseDMA(size_t size)
     // context switch, for small transfers it is faster to just use the CPU for
     // the transfer instead of using DMA.
     //
-    // We introduce a WORKLOAD metric as the product of the size in bytes and
-    // the clock divider (size * divider). This is used in heuristic evaluation
-    // of whether using DMA is worth it or not for a transfer of a given size at
-    // the current clock divider.
+    // Since dmaThreshold already takes into account the current clock divider
+    // and the maxCpuTime, we can just compare the size of the transfer with the
+    // threshold to decide whether to use DMA or not.
 
-    // config.clockDivider uses the STM32 register bit-pattern (0, 8, 16... 56)
-    // Every increment of 8 in the pattern represents a doubling of the divider
-    // (2, 4, 8... 256). We want to map the bit-pattern to the actual
-    // divider value without using a switch or a lookup table, we do so by
-    // shifting the bit-pattern right by 3 (dividing by 8) and adding 1.
-    // This gives us the exponent to which 2 must be raised to get the divider
-    // value.
-    // e.g. DIV_16 has bit-pattern 0x18 (0x18 = 24 = 0b11000)
-    // (0b11000 >> 3) + 1 = 0b11 + 1 = 3 + 1 = 4 -> 2^4 = 16
-    int shift = (static_cast<unsigned int>(config.clockDivider) >> 3) + 1;
-
-    // workload = size in bytes * clock divider
-    // By shifting 'size' left by 'shift', we effectively compute
-    // (size * 2^shift), which is (size * divider)
-    size_t workload = size << shift;
-
-    return workload >= dmaThreshold;
+    return size >= dmaThreshold;
 }
 
 DMATransaction SPIBusDMA::makeDMASetup(DMATransaction::Direction dir,
