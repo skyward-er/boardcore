@@ -22,18 +22,22 @@
 
 #include "SPIBusDMA.h"
 
+#include <interfaces-impl/hwmapping.h>
+
 using namespace std::chrono;
 
 namespace Boardcore
 {
 SPIBusDMA::SPIBusDMA(SPI_TypeDef* spi, DMAStreamGuard&& txStream,
                      DMAStreamGuard&& rxStream, microseconds maxCpuTime)
-    : SPIBus(spi), txStream(std::move(txStream)), rxStream(std::move(rxStream))
+    : SPIBus(spi), txStream(std::move(txStream)), rxStream(std::move(rxStream)),
+      maxCpuTime(maxCpuTime)
 {
     // Compute the dma threshold based on the current APB bus clock speed
     auto apb           = ClockUtils::getPeripheralBus(spi);
     uint32_t apbClock  = ClockUtils::getAPBPeripheralsClock(apb);  // [Hz]
-    uint32_t byteSpeed = apbClock / 8;                             // [bytes/s]
+    uint16_t divider   = to_divider_value(config.clockDivider);    // [2...256]
+    uint32_t byteSpeed = apbClock / divider / 8;                   // [bytes/s]
 
     dmaThreshold = maxCpuTime.count() * byteSpeed / 1'000'000;
     // 5x the ideal time to transfer a byte, strictly greater than 0
@@ -51,6 +55,16 @@ void SPIBusDMA::configure(const SPIBusConfig& newConfig)
     SPI::WaitNotBusy(spi);
     SPI::Disable(spi);
 
+    // Update the dma threshold and max byte time based on the current APB bus
+    // clock speed
+    auto apb           = ClockUtils::getPeripheralBus(spi);
+    uint32_t apbClock  = ClockUtils::getAPBPeripheralsClock(apb);  // [Hz]
+    uint16_t divider   = to_divider_value(config.clockDivider);    // [2...256]
+    uint32_t byteSpeed = apbClock / divider / 8;                   // [bytes/s]
+
+    dmaThreshold = maxCpuTime.count() * byteSpeed / 1'000'000;
+    maxByteTime  = std::max(1us, microseconds(5 * 1'000'000 / byteSpeed));
+
     // Configure clock polarity and phase
     SPI::SetMode(spi, config.mode);
     // Configure clock frequency
@@ -63,6 +77,10 @@ void SPIBusDMA::configure(const SPIBusConfig& newConfig)
 
 void SPIBusDMA::transfer(const uint8_t* txData, uint8_t* rxData, size_t size)
 {
+    TRACE("SPI DMA: SPI=%p size=%u TX stream=%u RX stream=%u shoulduseDMA=%u\n",
+          spi, size, txStream->getStreamId(), rxStream->getStreamId(),
+          shouldUseDMA(size));
+
     if (!shouldUseDMA(size))
     {
         SPI::Enable(spi);
@@ -103,9 +121,57 @@ void SPIBusDMA::transfer(const uint8_t* txData, uint8_t* rxData, size_t size)
     SPI::EnableTxDMA(spi);
     SPI::Enable(spi);  // <-- Transfer starts here
 
-    auto timeout           = maxByteTime * size;
+    auto timeout = maxByteTime * size;
+    TRACE("timeout: %llu ns\n", timeout);
     bool transferCompleted = rxStream->timedWaitForTransferComplete(timeout);
     (void)transferCompleted;  // Avoid unused variable warning in release builds
+
+    if (!transferCompleted)
+    {
+        txStream->readFlags();
+        TRACE("TXstream flags: FEIF0=%u DMEIF0=%u TEIF0=%u HTIF0=%u TCIF0=%u\n",
+              txStream->getFifoErrorFlagStatus(),
+              txStream->getDirectModeErrorFlagStatus(),
+              txStream->getTransferErrorFlagStatus(),
+              txStream->getHalfTransferFlagStatus(),
+              txStream->getTransferCompleteFlagStatus());
+
+        rxStream->readFlags();
+        TRACE("RXstream flags: FEIF0=%u DMEIF0=%u TEIF0=%u HTIF0=%u TCIF0=%u\n",
+              rxStream->getFifoErrorFlagStatus(),
+              rxStream->getDirectModeErrorFlagStatus(),
+              rxStream->getTransferErrorFlagStatus(),
+              rxStream->getHalfTransferFlagStatus(),
+              rxStream->getTransferCompleteFlagStatus());
+
+        TRACE("DMA2 S0 (SPI4 RX): CR=%08lx NDTR=%lu FCR=%08lx\n",
+              (unsigned long)DMA2_Stream0->CR,
+              (unsigned long)DMA2_Stream0->NDTR,
+              (unsigned long)DMA2_Stream0->FCR);
+
+        TRACE("DMA2 S1 (SPI4 TX): CR=%08lx NDTR=%lu FCR=%08lx\n",
+              (unsigned long)DMA2_Stream1->CR,
+              (unsigned long)DMA2_Stream1->NDTR,
+              (unsigned long)DMA2_Stream1->FCR);
+
+        TRACE("DMA2: LISR=%08lx HISR=%08lx\n", (unsigned long)DMA2->LISR,
+              (unsigned long)DMA2->HISR);
+
+        TRACE("SPI4: CR1=%08lx CR2=%08lx SR=%08lx DR=%08lx\n",
+              (unsigned long)SPI4->CR1, (unsigned long)SPI4->CR2,
+              (unsigned long)SPI4->SR, (unsigned long)SPI4->DR);
+
+        TRACE("RX DMA DEBUG: IRQ=%lu TC=%lu WAKE=%lu TIMEOUT=%lu\n",
+              (unsigned long)rxStream->getDebugIrqCount(),
+              (unsigned long)rxStream->getDebugTcCount(),
+              (unsigned long)rxStream->getDebugWakeCount(),
+              (unsigned long)rxStream->getDebugTimeoutCount());
+
+        TRACE("DMA2 Stream0 NVIC: enabled=%lu pending=%lu\n",
+              (unsigned long)NVIC_GetEnableIRQ(DMA2_Stream0_IRQn),
+              (unsigned long)NVIC_GetPendingIRQ(DMA2_Stream0_IRQn));
+    }
+
     assert(transferCompleted && "SPI: RX DMA stream transfer timed out");
 
     // Disable DMA streams and DMA request generation

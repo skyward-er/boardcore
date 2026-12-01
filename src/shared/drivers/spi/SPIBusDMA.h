@@ -83,7 +83,9 @@ private:
                                        const void* source, void* destination,
                                        uint16_t size, bool sourceIncrement,
                                        bool destinationIncrement);
-
+    std::chrono::microseconds
+        maxCpuTime;  ///< Maximum CPU time allowed for a transfer above which
+                     ///< the driver should use DMA
     size_t dmaThreshold;  ///< Threshold used to decide when to use DMA
     std::chrono::microseconds
         maxByteTime;  ///< Max time allowed to transfer a single byte, used to

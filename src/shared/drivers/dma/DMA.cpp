@@ -243,15 +243,19 @@ void DMAStream::setup(DMATransaction& transaction)
 
     // Select the interrupt number
     IRQn_Type irqNumber = DMADefs::irqNumberMapping[static_cast<uint8_t>(id)];
+
     GlobalIrqLock dLock;
-    if (enableInterrupt)
+
+    if (enableInterrupt && !irqRegistered)
     {
         IRQregisterIrq(dLock, irqNumber, &DMAStream::IRQhandleInterrupt, this);
+        irqRegistered = true;
     }
-    else
+    else if (!enableInterrupt && irqRegistered)
     {
         IRQunregisterIrq(dLock, irqNumber, &DMAStream::IRQhandleInterrupt,
                          this);
+        irqRegistered = false;
     }
 }
 
@@ -429,10 +433,15 @@ int DMAStream::getCurrentBufferNumber()
 
 void DMAStream::IRQhandleInterrupt()
 {
+    ++debugIrqCount;
+
     readFlags();
+
+    if (transferCompleteFlag)
+        ++debugTcCount;
+
     clearAllFlags();
 
-    // Run the callbacks if necessary
     if (halfTransferCallback && halfTransferFlag)
         halfTransferCallback();
 
@@ -445,9 +454,9 @@ void DMAStream::IRQhandleInterrupt()
         errorCallback();
     }
 
-    // Wakeup the thread if the user is waiting
     if (waitingThread)
     {
+        ++debugWakeCount;
         waitingThread->IRQwakeup();
         waitingThread = nullptr;
     }

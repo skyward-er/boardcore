@@ -23,6 +23,7 @@
 #pragma once
 
 #include <interfaces/arch_registers.h>
+#include <drivers/dma/DMADefs.h>
 
 #include <cstdint>
 
@@ -85,6 +86,90 @@ enum class ClockDivider : uint8_t
     DIV_128 = SPI_CR1_BR_2 | SPI_CR1_BR_1,
     DIV_256 = SPI_CR1_BR
 };
+
+constexpr uint16_t to_divider_value(ClockDivider div)
+{
+    switch (div)
+    {
+        case ClockDivider::DIV_2:
+            return 2;
+        case ClockDivider::DIV_4:
+            return 4;
+        case ClockDivider::DIV_8:
+            return 8;
+        case ClockDivider::DIV_16:
+            return 16;
+        case ClockDivider::DIV_32:
+            return 32;
+        case ClockDivider::DIV_64:
+            return 64;
+        case ClockDivider::DIV_128:
+            return 128;
+        case ClockDivider::DIV_256:
+            return 256;
+    }
+    return 2;  // Default to DIV_2 if an invalid value is provided
+}
+
+constexpr uint8_t getSPInum(SPI_TypeDef* spi)
+{
+    if(spi == SPI1)
+        return 1;
+    else if(spi == SPI2)
+        return 2;
+    else if(spi == SPI3)
+        return 3;
+    else if(spi == SPI4)
+        return 4;
+    //else if(spi == SPI5)
+    //    return 5;
+    else if(spi == SPI6)
+        return 6;
+    else
+        return 0;  // Invalid SPI peripheral
+}
+
+constexpr DMADefs::Peripherals getSPItxDMAPeripheral(SPI_TypeDef* spi)
+{
+    switch (getSPInum(spi))
+    {
+        case 1:
+            return DMADefs::Peripherals::PE_SPI1_TX;
+        case 2:
+            return DMADefs::Peripherals::PE_SPI2_TX;
+        case 3:
+            return DMADefs::Peripherals::PE_SPI3_TX;
+        case 4:
+            return DMADefs::Peripherals::PE_SPI4_TX;
+        // case 5:
+        //     return DMADefs::Peripherals::PE_SPI5_TX;
+        case 6:
+            return DMADefs::Peripherals::PE_SPI6_TX;
+        default:
+            return DMADefs::Peripherals::PE_MEM_ONLY;  // Invalid SPI peripheral
+    }
+}
+
+constexpr DMADefs::Peripherals getSPIrxDMAPeripheral(SPI_TypeDef* spi)
+{
+    switch (getSPInum(spi))
+    {
+        case 1:
+            return DMADefs::Peripherals::PE_SPI1_RX;
+        case 2:
+            return DMADefs::Peripherals::PE_SPI2_RX;
+        case 3:
+            return DMADefs::Peripherals::PE_SPI3_RX;
+        case 4:
+            return DMADefs::Peripherals::PE_SPI4_RX;
+        //case 5:
+        //    return DMADefs::Peripherals::PE_SPI5_RX;
+        case 6:
+            return DMADefs::Peripherals::PE_SPI6_RX;
+        default:
+            return DMADefs::Peripherals::PE_MEM_ONLY;  // Invalid SPI peripheral
+    }
+}
 
 enum class Mode : uint8_t
 {

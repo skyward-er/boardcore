@@ -394,12 +394,17 @@ public:
                   DMA_LIFCR_CFEIF0 | DMA_LIFCR_CDMEIF0)
                  << IFindex;
     }
+    uint32_t getDebugIrqCount() const { return debugIrqCount; }
+    uint32_t getDebugTcCount() const { return debugTcCount; }
+    uint32_t getDebugWakeCount() const { return debugWakeCount; }
+    uint32_t getDebugTimeoutCount() const { return debugTimeoutCount; }
 
 private:
     void IRQhandleInterrupt();
 
     DMAStream(DMADefs::DMAStreamId id, DMADefs::Channel channel);
 
+    bool irqRegistered = false;
     DMATransaction currentSetup;
 
     /**
@@ -428,75 +433,64 @@ private:
     volatile uint32_t* IFCR;  ///< Interrupt flags clear register
     int IFindex;              ///< Interrupt flags index
 
+    volatile uint32_t debugIrqCount     = 0;
+    volatile uint32_t debugTcCount      = 0;
+    volatile uint32_t debugWakeCount    = 0;
+    volatile uint32_t debugTimeoutCount = 0;
+
     inline bool waitForInterruptEventImpl(
         bool isInterruptEnabled, std::function<bool()> getEventStatus,
         std::function<void()> clearEventStatus, bool& eventTriggered,
         long long timeout_ns)
     {
-        // Return value: true if the event was triggered, false if the timeout
-        // expired
         bool result = false;
 
-        // If the interrupt is enabled we can just pause and wait for it.
-        // Otherwise we need to pool the flag.
         if (isInterruptEnabled)
         {
-            // Here we have 2 cases:
-            // - This function has been called after the interrupt fired. In
-            // this case the interrupt saves the flags status and we check them
-            // - The interrupt has not yet fired. We pause the thread and the
-            // interrupt will wake us up
+            // Keep the event check and waiter registration atomic
+            // with respect to the interrupt handler.
+            miosix::FastGlobalIrqLock dLock;
 
-            if (eventTriggered)
+            if (!eventTriggered)
             {
-                result = true;
-            }
-            else
-            {
-                // Save the current thread pointer
                 waitingThread = miosix::Thread::getCurrentThread();
 
-                // Wait until the thread is woken up and the pointer is cleared
-                miosix::FastGlobalIrqLock dLock;
                 if (timeout_ns > 0)
                 {
-                    do
+                    // Use one absolute deadline for the entire wait.
+                    const long long deadline =
+                        miosix::IRQgetTime() + timeout_ns;
+
+                    while (waitingThread != nullptr)
                     {
                         if (miosix::Thread::IRQglobalIrqUnlockAndTimedWait(
-                                dLock, timeout_ns + miosix::IRQgetTime()) ==
+                                dLock, deadline) ==
                             miosix::TimedWaitResult::Timeout)
                         {
-                            result = false;
-
-                            // If the timeout expired we clear the thread
-                            // pointer so that the interrupt, if it will occur,
-                            // will not wake up the thread (and we can exit the
-                            // while loop)
+                            // We have the lock again, so the IRQ handler
+                            // cannot race with this cleanup.
+                            debugTimeoutCount++;
                             waitingThread = nullptr;
+                            break;
                         }
-                        else
-                        {
-                            result = true;
-                        }
-                    } while (waitingThread);
+                    }
                 }
                 else
                 {
-                    do
-                    {
+                    while (waitingThread != nullptr)
                         miosix::Thread::IRQglobalIrqUnlockAndWait(dLock);
-                    } while (waitingThread);
-                    result = true;
                 }
             }
 
-            // Before returning we need to clear the flags otherwise we could
-            // get misfires
+            // A wakeup alone does not mean the requested event occurred.
+            result = eventTriggered;
+
+            // Consume the latched event.
             eventTriggered = false;
         }
         else
         {
-            // Pool the flag if the user did not enable the interrupt
+            // Poll the flag if the interrupt is disabled.
             if (timeout_ns > 0)
             {
                 const long long start = miosix::getTime();
@@ -513,14 +507,12 @@ private:
             {
                 while (!getEventStatus())
                     readFlags();
+
                 result = true;
             }
 
             if (result)
-            {
-                // Clear the flag
                 clearEventStatus();
-            }
         }
 
         return result;
