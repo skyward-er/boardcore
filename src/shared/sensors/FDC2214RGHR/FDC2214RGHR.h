@@ -31,6 +31,7 @@ namespace Boardcore
 class FDC2214RGHR : public Sensor<CapacityData>
 {
 public:
+    bool selfTest() override;
     static constexpr uint16_t DEVICE_ID_VAL = 0x3055;
     enum class FDC2214RGHRChannel : uint8_t
     {
@@ -39,32 +40,37 @@ public:
         CHANNEL_2 = 2,
         CHANNEL_3 = 3,
     };
+    struct Config
+    {
+        uint32_t fClk           = 32'000'000;  // TODO: capire chi lo setta
+        uint16_t FDCerrorConfig = 0x0000;
+        uint16_t sensorConfig   = 0x0281;
+        uint16_t muxConfig      = 0x820D;
 
-    FDC2214RGHR(I2C& i2c, I2CDriver::I2CSlaveConfig i2cConfig);
+        struct ChannelConfig
+        {
+            uint16_t ReferenceCountConfig = 0x0080;
+            uint16_t SettleCountConfig    = 0x0000;
+            uint16_t ClockDividersConfig = 0x0001;  // FrefDivider must not be 0
+            uint16_t DriveCurrentConfig  = 0x0000;
+        };
+        ChannelConfig channelsConfig[4] = {};
+    };
+
+    FDC2214RGHR(I2C& i2c, I2CDriver::I2CSlaveConfig i2cConfig,
+                FDC2214RGHR::Config config);
     bool init() override;
     bool setReferenceCount(FDC2214RGHRChannel channel, uint16_t value);
     bool setSettleCount(FDC2214RGHRChannel channel, uint16_t value);
     bool setClockDividers(FDC2214RGHRChannel channel, uint16_t value);
     uint16_t getStatus();
     bool setErrorConfig(uint16_t value);
-    bool setConfig(uint16_t value);
+    bool setSensorConfig(uint16_t value);
     bool setMuxConfig(uint16_t value);
     bool reset();
     bool setDriveCurrent(FDC2214RGHRChannel channel, uint16_t value);
 
 private:
-    struct Config
-    {
-        uint32_t fClk;  // TODO: capire chi lo setta
-        struct ChannelConfig
-        {
-            uint8_t FinSel;
-            uint16_t FrefDivider;
-        };
-        ChannelConfig channelsConfig[4];
-    };
-    Config config;
-
     bool initialized = false;
 
     enum Registers : uint8_t
@@ -88,9 +94,12 @@ private:
     I2CDriver::I2CSlaveConfig slaveConfig;
 
     bool checkWhoAmI();
+    bool applyConfig(Config config);
     CapacityData sampleImpl() override;
     float convertRawSample(uint16_t currentMSB, uint16_t currentLSB,
                            uint8_t channel);
+
+    Config config;
 };
 
 }  // namespace Boardcore

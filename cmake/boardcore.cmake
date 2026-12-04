@@ -152,6 +152,7 @@ set(BOARDCORE_SRC
     ${BOARDCORE_PATH}/src/shared/sensors/ND015X/ND015A.cpp
     ${BOARDCORE_PATH}/src/shared/sensors/ND030X/ND030D.cpp
     ${BOARDCORE_PATH}/src/shared/sensors/ND030X/ND030A.cpp
+    ${BOARDCORE_PATH}/src/shared/sensors/FDC2214RGHR/FDC2214RGHR.cpp
 
     # Calibration
     ${BOARDCORE_PATH}/src/shared/sensors/calibration/BiasCalibration/BiasCalibration.cpp
