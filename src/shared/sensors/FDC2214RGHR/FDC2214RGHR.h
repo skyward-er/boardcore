@@ -28,11 +28,9 @@
 namespace Boardcore
 {
 
-class FDC2214RGHR : public Sensor<CapacityData>
+class FDC2214RGHR : public Sensor<FrequencyData>
 {
 public:
-    bool selfTest() override;
-    static constexpr uint16_t DEVICE_ID_VAL = 0x3055;
     enum class FDC2214RGHRChannel : uint8_t
     {
         CHANNEL_0 = 0,
@@ -42,10 +40,10 @@ public:
     };
     struct Config
     {
-        uint32_t fClk           = 32'000'000;  // TODO: capire chi lo setta
-        uint16_t FDCerrorConfig = 0x0000;
-        uint16_t sensorConfig   = 0x0281;
-        uint16_t muxConfig      = 0x820D;
+        uint32_t fClk         = CLOCK_FREQUENCY;
+        uint16_t errorConfig  = 0x0000;
+        uint16_t sensorConfig = 0x0281;
+        uint16_t muxConfig    = 0x820D;
 
         struct ChannelConfig
         {
@@ -59,20 +57,23 @@ public:
 
     FDC2214RGHR(I2C& i2c, I2CDriver::I2CSlaveConfig i2cConfig,
                 FDC2214RGHR::Config config);
+    bool selfTest() override;
+    bool reset();
     bool init() override;
     bool setReferenceCount(FDC2214RGHRChannel channel, uint16_t value);
     bool setSettleCount(FDC2214RGHRChannel channel, uint16_t value);
     bool setClockDividers(FDC2214RGHRChannel channel, uint16_t value);
-    uint16_t getStatus();
+    bool setDriveCurrent(FDC2214RGHRChannel channel, uint16_t value);
     bool setErrorConfig(uint16_t value);
     bool setSensorConfig(uint16_t value);
     bool setMuxConfig(uint16_t value);
-    bool reset();
-    bool setDriveCurrent(FDC2214RGHRChannel channel, uint16_t value);
+    uint16_t getStatus();
 
 private:
-    bool initialized = false;
-
+    static constexpr uint32_t CLOCK_FREQUENCY = 32'000'000;
+    static constexpr uint16_t DEVICE_ID_VAL   = 0x3055;
+    static constexpr uint16_t RESET_VAL       = 0x8000;
+    bool initialized                          = false;
     enum Registers : uint8_t
     {
         DATA_CHANNEL_BASE     = 0x00,
@@ -82,24 +83,23 @@ private:
         CLOCK_DIVIDERS_BASE   = 0x14,  // 4 registri 0x14-0x17
         STATUS                = 0x18,
         ERROR_CONFIG          = 0x19,
-        CONFIG                = 0x1A,
+        SENSOR_CONFIG         = 0x1A,
         MUX_CONFIG            = 0x1B,
         RESET_DEV             = 0x1C,
         DRIVE_CURRENT_BASE    = 0x1E,  // 4 registri 0x1E-0x21
         MANUFACTURER_ID       = 0x7E,
         DEVICE_ID             = 0x7F,
     };
+    Config config;
 
     I2C& bus;
     I2CDriver::I2CSlaveConfig slaveConfig;
 
     bool checkWhoAmI();
     bool applyConfig(Config config);
-    CapacityData sampleImpl() override;
+    FrequencyData sampleImpl() override;
     float convertRawSample(uint16_t currentMSB, uint16_t currentLSB,
                            uint8_t channel);
-
-    Config config;
 };
 
 }  // namespace Boardcore

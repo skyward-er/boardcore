@@ -24,8 +24,6 @@
 
 #include <drivers/timer/TimestampTimer.h>
 
-#include <iostream>
-
 namespace Boardcore
 {
 
@@ -35,6 +33,17 @@ FDC2214RGHR::FDC2214RGHR(I2C& i2c, I2CDriver::I2CSlaveConfig i2cConfig,
 
 bool FDC2214RGHR::selfTest() { return true; }
 
+bool FDC2214RGHR::reset()
+{
+    // Reset the sensor by writing the RESET_VAL (0x8000) value
+    if (!bus.writeRegister16(slaveConfig, RESET_DEV, RESET_VAL))
+    {
+        lastError = SensorErrors::BUS_FAULT;
+        return false;
+    }
+    return true;
+}
+
 bool FDC2214RGHR::init()
 {
     if (initialized)
@@ -42,7 +51,6 @@ bool FDC2214RGHR::init()
         lastError = SensorErrors::ALREADY_INIT;
         return false;
     }
-
     if (!checkWhoAmI())
     {
         lastError = SensorErrors::INVALID_WHOAMI;
@@ -53,13 +61,13 @@ bool FDC2214RGHR::init()
         lastError = SensorErrors::COMMAND_FAILED;
         return false;
     }
+    initialized = true;
     if (!applyConfig(config))
     {
-        lastError = SensorErrors::BUS_FAULT;
+        lastError   = SensorErrors::BUS_FAULT;
+        initialized = false;
         return false;
     }
-
-    initialized = true;
     return true;
 }
 
@@ -73,7 +81,6 @@ bool FDC2214RGHR::checkWhoAmI()
     }
     else
     {
-        std::cout << "Diocan";
         lastError = SensorErrors::BUS_FAULT;
         return false;
     }
@@ -81,28 +88,24 @@ bool FDC2214RGHR::checkWhoAmI()
 
 bool FDC2214RGHR::applyConfig(Config config)
 {
-    bool ok = true;
-
-    ok &= setErrorConfig(config.FDCerrorConfig);
-    ok &= setMuxConfig(config.muxConfig);
-
+    bool valid = true;
+    valid &= setErrorConfig(config.errorConfig);
+    valid &= setMuxConfig(config.muxConfig);
     for (int i = 0; i < 4; i++)
     {
         auto channel = static_cast<FDC2214RGHRChannel>(i);
-        ok &= setReferenceCount(channel,
-                                config.channelsConfig[i].ReferenceCountConfig);
-        ok &=
+        valid &= setReferenceCount(
+            channel, config.channelsConfig[i].ReferenceCountConfig);
+        valid &=
             setSettleCount(channel, config.channelsConfig[i].SettleCountConfig);
-        ok &= setClockDividers(channel,
-                               config.channelsConfig[i].ClockDividersConfig);
-        ok &= setDriveCurrent(channel,
-                              config.channelsConfig[i].DriveCurrentConfig);
+        valid &= setClockDividers(channel,
+                                  config.channelsConfig[i].ClockDividersConfig);
+        valid &= setDriveCurrent(channel,
+                                 config.channelsConfig[i].DriveCurrentConfig);
     }
-
-    // Written last: SENSOR_CONFIG takes the device out of sleep mode
-    ok &= setSensorConfig(config.sensorConfig);
-
-    return ok;
+    // Written last: sensorConfig takes the device out of sleep mode
+    valid &= setSensorConfig(config.sensorConfig);
+    return valid;
 }
 
 bool FDC2214RGHR::setReferenceCount(FDC2214RGHRChannel channel, uint16_t value)
@@ -167,24 +170,25 @@ bool FDC2214RGHR::setClockDividers(FDC2214RGHRChannel channel, uint16_t value)
     return true;
 }
 
-uint16_t FDC2214RGHR::getStatus()
+bool FDC2214RGHR::setDriveCurrent(FDC2214RGHRChannel channel, uint16_t value)
 {
     if (!initialized)
     {
         lastError = SensorErrors::NOT_INIT;
-        return 0;
+        return false;
     }
 
-    uint16_t ret;
-    if (bus.readRegister16(slaveConfig, STATUS, ret))
-    {
-        return ret;
-    }
-    else
+    if (!bus.writeRegister16(slaveConfig,
+                             DRIVE_CURRENT_BASE + static_cast<uint8_t>(channel),
+                             value))
     {
         lastError = SensorErrors::BUS_FAULT;
-        return 0;
+        return false;
     }
+    config.channelsConfig[static_cast<uint8_t>(channel)].DriveCurrentConfig =
+        value;
+
+    return true;
 }
 
 bool FDC2214RGHR::setErrorConfig(uint16_t value)
@@ -212,7 +216,7 @@ bool FDC2214RGHR::setSensorConfig(uint16_t value)
         return false;
     }
 
-    if (!bus.writeRegister16(slaveConfig, CONFIG, value))
+    if (!bus.writeRegister16(slaveConfig, SENSOR_CONFIG, value))
     {
         lastError = SensorErrors::BUS_FAULT;
         return false;
@@ -238,48 +242,35 @@ bool FDC2214RGHR::setMuxConfig(uint16_t value)
     return true;
 }
 
-bool FDC2214RGHR::reset()
-{
-    // Resetta il sensore e lo fa partire da uno stato  noto. 0x8000 e' la
-    // configurazione richiesta
-    // TODO: levare numero magico
-    if (!bus.writeRegister16(slaveConfig, RESET_DEV, 0x8000))
-    {
-        lastError = SensorErrors::BUS_FAULT;
-        return false;
-    }
-    return true;
-}
-
-bool FDC2214RGHR::setDriveCurrent(FDC2214RGHRChannel channel, uint16_t value)
+uint16_t FDC2214RGHR::getStatus()
 {
     if (!initialized)
     {
         lastError = SensorErrors::NOT_INIT;
-        return false;
+        return 0;
     }
 
-    if (!bus.writeRegister16(slaveConfig,
-                             DRIVE_CURRENT_BASE + static_cast<uint8_t>(channel),
-                             value))
+    uint16_t ret;
+    if (bus.readRegister16(slaveConfig, STATUS, ret))
+    {
+        return ret;
+    }
+    else
     {
         lastError = SensorErrors::BUS_FAULT;
-        return false;
+        return 0;
     }
-
-    return true;
 }
 
-CapacityData FDC2214RGHR::sampleImpl()
+FrequencyData FDC2214RGHR::sampleImpl()
 {
     if (!initialized)
     {
         lastError = SensorErrors::NOT_INIT;
         return lastSample;
     }
-    // TODO: faccio il controllo initialized?
-    CapacityData data;
-    data.capacityTimestamp = TimestampTimer::getTimestamp();
+    FrequencyData data;
+    data.frequencyTimestamp = TimestampTimer::getTimestamp();
     uint16_t currentMSB;
     uint16_t currentLSB;
     for (int i = 0; i < 4; i++)
@@ -293,7 +284,7 @@ CapacityData FDC2214RGHR::sampleImpl()
             return lastSample;
         }
 
-        data.capacityChannel[i] = convertRawSample(currentMSB, currentLSB, i);
+        data.frequencyChannel[i] = convertRawSample(currentMSB, currentLSB, i);
     }
     return data;
 }
@@ -301,7 +292,6 @@ CapacityData FDC2214RGHR::sampleImpl()
 float FDC2214RGHR::convertRawSample(uint16_t currentMSB, uint16_t currentLSB,
                                     uint8_t channel)
 {
-    // TODO se chiamo prima di configurate config, rischio divisione per 0
     uint32_t data = ((uint32_t)(currentMSB & 0x0FFF) << 16) | currentLSB;
     uint8_t finSel =
         (config.channelsConfig[channel].ClockDividersConfig >> 12) & 0x3;

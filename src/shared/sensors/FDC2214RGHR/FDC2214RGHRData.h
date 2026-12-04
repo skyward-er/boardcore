@@ -27,10 +27,10 @@
 namespace Boardcore
 {
 
-struct CapacityData
+struct FrequencyData
 {
-    uint64_t capacityTimestamp = 0;
-    float capacityChannel[4];
+    uint64_t frequencyTimestamp = 0;
+    float frequencyChannel[4]   = {0};
 };
 
 }  // namespace Boardcore
