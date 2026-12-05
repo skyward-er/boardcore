@@ -55,7 +55,7 @@ public:
     };
 
     FDC2214RGHR(I2C& i2c, I2CDriver::I2CSlaveConfig i2cConfig,
-                FDC2214RGHR::Config config);
+                const FDC2214RGHR::Config& config);
     bool selfTest() override;
     bool reset();
     bool init() override;
@@ -96,7 +96,7 @@ private:
     I2CDriver::I2CSlaveConfig slaveConfig;
 
     bool checkWhoAmI();
-    bool applyConfig(Config config);
+    bool applyConfig(const Config& config);
     CapacityData sampleImpl() override;
     float readCapacity(uint8_t channel, uint16_t msb, uint16_t lsb);
 };

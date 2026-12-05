@@ -28,7 +28,7 @@ namespace Boardcore
 {
 
 FDC2214RGHR::FDC2214RGHR(I2C& i2c, I2CDriver::I2CSlaveConfig i2cConfig,
-                         Config config)
+                         const Config& config)
     : bus(i2c), slaveConfig(i2cConfig), config(config) {};
 
 bool FDC2214RGHR::selfTest() { return true; }
@@ -85,7 +85,7 @@ bool FDC2214RGHR::checkWhoAmI()
     }
 }
 
-bool FDC2214RGHR::applyConfig(Config config)
+bool FDC2214RGHR::applyConfig(const Config& config)
 {
     bool valid = true;
     valid &= setErrorConfig(config.errorConfig);
