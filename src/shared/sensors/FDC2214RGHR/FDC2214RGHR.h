@@ -28,7 +28,7 @@
 namespace Boardcore
 {
 
-class FDC2214RGHR : public Sensor<FrequencyData>
+class FDC2214RGHR : public Sensor<CapacityData>
 {
 public:
     enum class FDC2214RGHRChannel : uint8_t
@@ -40,17 +40,16 @@ public:
     };
     struct Config
     {
-        uint32_t fClk         = CLOCK_FREQUENCY;
         uint16_t errorConfig  = 0x0000;
-        uint16_t sensorConfig = 0x0281;
+        uint16_t sensorConfig = 0x1681;
         uint16_t muxConfig    = 0x820D;
 
         struct ChannelConfig
         {
-            uint16_t ReferenceCountConfig = 0x0080;
-            uint16_t SettleCountConfig    = 0x0000;
-            uint16_t ClockDividersConfig = 0x0001;  // FrefDivider must not be 0
-            uint16_t DriveCurrentConfig  = 0x0000;
+            uint16_t ReferenceCountConfig = 0xFFFF;
+            uint16_t SettleCountConfig    = 0x0400;
+            uint16_t ClockDividersConfig = 0x1001;  // FrefDivider must not be 0
+            uint16_t DriveCurrentConfig  = 0x8000;
         };
         ChannelConfig channelsConfig[4] = {};
     };
@@ -70,10 +69,11 @@ public:
     uint16_t getStatus();
 
 private:
-    static constexpr uint32_t CLOCK_FREQUENCY = 32'000'000;
-    static constexpr uint16_t DEVICE_ID_VAL   = 0x3055;
-    static constexpr uint16_t RESET_VAL       = 0x8000;
-    bool initialized                          = false;
+    static constexpr uint16_t DEVICE_ID_VAL = 0x3055;
+    static constexpr uint16_t RESET_VAL     = 0x8000;
+    static constexpr double inductance      = 22e-6;
+    static constexpr double capacity        = 18e-12;
+    bool initialized                        = false;
     enum Registers : uint8_t
     {
         DATA_CHANNEL_BASE     = 0x00,
@@ -97,9 +97,8 @@ private:
 
     bool checkWhoAmI();
     bool applyConfig(Config config);
-    FrequencyData sampleImpl() override;
-    float convertRawSample(uint16_t currentMSB, uint16_t currentLSB,
-                           uint8_t channel);
+    CapacityData sampleImpl() override;
+    float readCapacity(uint8_t channel, uint16_t msb, uint16_t lsb);
 };
 
 }  // namespace Boardcore

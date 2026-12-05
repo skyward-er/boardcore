@@ -22,15 +22,45 @@
 
 #pragma once
 
-#include <sensors/SensorData.h>
-
 namespace Boardcore
 {
 
-struct FrequencyData
+struct CapacityData
 {
-    uint64_t frequencyTimestamp = 0;
-    float frequencyChannel[4]   = {0};
+    uint64_t capacityTimestamp = 0;
+    float capacityChannel[4]   = {0};
 };
+
+namespace FDC2214RGHRMath
+{
+constexpr uint32_t CLOCK_FREQUENCY = 32'000'000;
+constexpr uint16_t MSB_DATA_MASK   = 0x0FFF;
+constexpr uint8_t FIN_SEL_SHIFT    = 12;
+constexpr uint16_t FIN_SEL_MASK    = 0x3;
+constexpr uint16_t FREF_DIV_MASK   = 0x3FF;
+constexpr float DATA_FULL_SCALE    = 268435456.0f;  // 2^28
+constexpr float TWO_PI             = 6.2831853f;
+
+// Compose full data
+inline uint32_t rawData(uint16_t msb, uint16_t lsb)
+{
+    return (static_cast<uint32_t>(msb & MSB_DATA_MASK) << 16) | lsb;
+}
+
+// Convert to frequency fSensor
+inline float sensorFrequency(uint32_t data, uint8_t finSel, float fRef)
+{
+    return finSel * fRef * (data / DATA_FULL_SCALE);
+}
+
+// Convert to capacity
+inline float capacityFromFrequency(float fSensor, float inductance,
+                                   float parasiticCap)
+{
+    const float omega = TWO_PI * fSensor;
+    return 1.0f / (inductance * omega * omega) - parasiticCap;
+}
+
+}  // namespace FDC2214RGHRMath
 
 }  // namespace Boardcore

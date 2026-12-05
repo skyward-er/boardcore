@@ -61,19 +61,18 @@ bool FDC2214RGHR::init()
         lastError = SensorErrors::COMMAND_FAILED;
         return false;
     }
-    initialized = true;
     if (!applyConfig(config))
     {
-        lastError   = SensorErrors::BUS_FAULT;
-        initialized = false;
+        lastError = SensorErrors::BUS_FAULT;
         return false;
     }
+    initialized = true;
     return true;
 }
 
 bool FDC2214RGHR::checkWhoAmI()
 {
-    uint16_t whoAmIValue;
+    uint16_t whoAmIValue = 0;
 
     if (bus.readRegister16(slaveConfig, DEVICE_ID, whoAmIValue))
     {
@@ -110,12 +109,6 @@ bool FDC2214RGHR::applyConfig(Config config)
 
 bool FDC2214RGHR::setReferenceCount(FDC2214RGHRChannel channel, uint16_t value)
 {
-    if (!initialized)
-    {
-        lastError = SensorErrors::NOT_INIT;
-        return false;
-    }
-
     if (!bus.writeRegister16(
             slaveConfig, RCOUNT_BASE + static_cast<uint8_t>(channel), value))
     {
@@ -130,12 +123,6 @@ bool FDC2214RGHR::setReferenceCount(FDC2214RGHRChannel channel, uint16_t value)
 
 bool FDC2214RGHR::setSettleCount(FDC2214RGHRChannel channel, uint16_t value)
 {
-    if (!initialized)
-    {
-        lastError = SensorErrors::NOT_INIT;
-        return false;
-    }
-
     if (!bus.writeRegister16(slaveConfig,
                              SETTLECOUNT_BASE + static_cast<uint8_t>(channel),
                              value))
@@ -151,12 +138,6 @@ bool FDC2214RGHR::setSettleCount(FDC2214RGHRChannel channel, uint16_t value)
 
 bool FDC2214RGHR::setClockDividers(FDC2214RGHRChannel channel, uint16_t value)
 {
-    if (!initialized)
-    {
-        lastError = SensorErrors::NOT_INIT;
-        return false;
-    }
-
     if (!bus.writeRegister16(
             slaveConfig, CLOCK_DIVIDERS_BASE + static_cast<uint8_t>(channel),
             value))
@@ -172,12 +153,6 @@ bool FDC2214RGHR::setClockDividers(FDC2214RGHRChannel channel, uint16_t value)
 
 bool FDC2214RGHR::setDriveCurrent(FDC2214RGHRChannel channel, uint16_t value)
 {
-    if (!initialized)
-    {
-        lastError = SensorErrors::NOT_INIT;
-        return false;
-    }
-
     if (!bus.writeRegister16(slaveConfig,
                              DRIVE_CURRENT_BASE + static_cast<uint8_t>(channel),
                              value))
@@ -193,12 +168,6 @@ bool FDC2214RGHR::setDriveCurrent(FDC2214RGHRChannel channel, uint16_t value)
 
 bool FDC2214RGHR::setErrorConfig(uint16_t value)
 {
-    if (!initialized)
-    {
-        lastError = SensorErrors::NOT_INIT;
-        return false;
-    }
-
     if (!bus.writeRegister16(slaveConfig, ERROR_CONFIG, value))
     {
         lastError = SensorErrors::BUS_FAULT;
@@ -210,12 +179,6 @@ bool FDC2214RGHR::setErrorConfig(uint16_t value)
 
 bool FDC2214RGHR::setSensorConfig(uint16_t value)
 {
-    if (!initialized)
-    {
-        lastError = SensorErrors::NOT_INIT;
-        return false;
-    }
-
     if (!bus.writeRegister16(slaveConfig, SENSOR_CONFIG, value))
     {
         lastError = SensorErrors::BUS_FAULT;
@@ -227,12 +190,6 @@ bool FDC2214RGHR::setSensorConfig(uint16_t value)
 
 bool FDC2214RGHR::setMuxConfig(uint16_t value)
 {
-    if (!initialized)
-    {
-        lastError = SensorErrors::NOT_INIT;
-        return false;
-    }
-
     if (!bus.writeRegister16(slaveConfig, MUX_CONFIG, value))
     {
         lastError = SensorErrors::BUS_FAULT;
@@ -262,15 +219,15 @@ uint16_t FDC2214RGHR::getStatus()
     }
 }
 
-FrequencyData FDC2214RGHR::sampleImpl()
+CapacityData FDC2214RGHR::sampleImpl()
 {
     if (!initialized)
     {
         lastError = SensorErrors::NOT_INIT;
         return lastSample;
     }
-    FrequencyData data;
-    data.frequencyTimestamp = TimestampTimer::getTimestamp();
+    CapacityData data;
+    data.capacityTimestamp = TimestampTimer::getTimestamp();
     uint16_t currentMSB;
     uint16_t currentLSB;
     for (int i = 0; i < 4; i++)
@@ -284,20 +241,28 @@ FrequencyData FDC2214RGHR::sampleImpl()
             return lastSample;
         }
 
-        data.frequencyChannel[i] = convertRawSample(currentMSB, currentLSB, i);
+        data.capacityChannel[i] = readCapacity(i, currentMSB, currentLSB);
     }
     return data;
 }
 
-float FDC2214RGHR::convertRawSample(uint16_t currentMSB, uint16_t currentLSB,
-                                    uint8_t channel)
+float FDC2214RGHR::readCapacity(uint8_t channel, uint16_t msb, uint16_t lsb)
 {
-    uint32_t data = ((uint32_t)(currentMSB & 0x0FFF) << 16) | currentLSB;
-    uint8_t finSel =
-        (config.channelsConfig[channel].ClockDividersConfig >> 12) & 0x3;
-    uint8_t frefDivider =
-        config.channelsConfig[channel].ClockDividersConfig & 0x3FF;
-    return static_cast<float>(
-        (finSel * ((double)config.fClk / frefDivider) * data) / (pow(2, 28)));
+    const uint16_t clkDiv = config.channelsConfig[channel].ClockDividersConfig;
+    const uint8_t finSel  = (clkDiv >> FDC2214RGHRMath::FIN_SEL_SHIFT) &
+                           FDC2214RGHRMath::FIN_SEL_MASK;
+    const uint16_t refDiv = clkDiv & FDC2214RGHRMath::FREF_DIV_MASK;
+
+    if (refDiv == 0 || finSel == 0)  // Invalid configuration
+        return 0.0f;
+
+    const float fRef =
+        static_cast<float>(FDC2214RGHRMath::CLOCK_FREQUENCY) / refDiv;
+    const float fSensor = FDC2214RGHRMath::sensorFrequency(
+        FDC2214RGHRMath::rawData(msb, lsb), finSel, fRef);
+    return FDC2214RGHRMath::capacityFromFrequency(fSensor, inductance,
+                                                  capacity);
 }
+
 }  // namespace Boardcore
+
