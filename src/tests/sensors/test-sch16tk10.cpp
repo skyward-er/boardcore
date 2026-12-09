@@ -19,7 +19,7 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
-
+#include <miosix.h>
 #include <sensors/SCH16T-K10/SCH16TK10.h>
 
 using namespace miosix;
@@ -27,13 +27,32 @@ using namespace Boardcore;
 using namespace SCH16TK10Defs;
 using namespace SCH16TK10Frames;
 
+// Set SPI Pins for sensor-MCU communications
+GpioPin cs(GPIOA_BASE, 0);
+GpioPin sck(GPIOB_BASE, 3);
+GpioPin miso(GPIOB_BASE, 4);
+GpioPin mosi(GPIOD_BASE, 6);
+
+/* Static asserts to verify encoding/decoding methods */
+
+// Read / Write
+static_assert(SPIFrame32::encode(Register::CTRL_MODE, SCH16TK10Defs::Mode::WRITE,
+                                 static_cast<uint32_t>(0x1)) == 0x0D60000A);
+static_assert(SPIFrame32::encode(Register::RATE_X1, SCH16TK10Defs::Mode::READ,
+                                 static_cast<uint32_t>(0x0)) == 0x00400001);
+
+static_assert(SPIFrame48::encode(Register::CTRL_MODE, SCH16TK10Defs::Mode::WRITE,
+                                 static_cast<uint32_t>(0x1)) == 0x0D68000001D3);
+static_assert(SPIFrame48::encode(Register::RATE_X1, SCH16TK10Defs::Mode::READ,
+                                 static_cast<uint32_t>(0x0)) == 0x0048000000AC);
+
+// To float
+static_assert(SPIFrame32::toFloat(0xFFE0) == -32.0f);
+static_assert(SPIFrame48::toFloat(0xFFE00) == -512.0f);
+
 int main()
 {
-    GpioPin cs(GPIOA_BASE, 0);
-    GpioPin sck(GPIOB_BASE, 3);
-    GpioPin miso(GPIOB_BASE, 4);
-    GpioPin mosi(GPIOD_BASE, 6);
-
+    // Set up SPI pins
     cs.mode(miosix::Mode::OUTPUT);
     cs.high();
 
@@ -48,8 +67,29 @@ int main()
 
     SPIBus spi(SPI3);
 
-    SCH16TK10<SPIFrame32> sch32(spi, cs);
-    SCH16TK10<SPIFrame32> sch48(spi, cs);
+    // Test with 32 bit frames -> Change to 48 to test 48 bits.
+    SCH16TK10<SPIFrame32> sensor{spi, cs};
+
+    printf("Starting Testing!\n");
+
+    sensor.init();
+
+    if (!sensor.checkWhoAmI() || !sensor.selfTest())
+        printf("Failed sensor init!\n");
+
+    while (true)
+    {
+        auto data = sensor.sampleImpl();
+        printf(
+            "Accelerometer data: %f %f %f\n \
+                Gyro data: %f %f %f \
+                Temp data: %f\n",
+            data.accelerationX, data.accelerationY, data.accelerationZ,
+            data.angularSpeedX, data.angularSpeedY, data.angularSpeedZ,
+            data.temperature);
+
+        Thread::sleep(500);
+    }
 
     return 0;
 }
