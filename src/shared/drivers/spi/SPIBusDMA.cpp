@@ -77,16 +77,14 @@ void SPIBusDMA::configure(const SPIBusConfig& newConfig)
 
 void SPIBusDMA::transfer(const uint8_t* txData, uint8_t* rxData, size_t size)
 {
-    TRACE("SPI DMA: SPI=%p size=%u TX stream=%u RX stream=%u shoulduseDMA=%u\n",
-          spi, size, txStream->getStreamId(), rxStream->getStreamId(),
-          shouldUseDMA(size));
-
     if (!shouldUseDMA(size))
     {
         SPI::Enable(spi);
         SPIBus::transfer(txData, rxData, size);
         return;
     }
+
+    SPI::FlushRx(spi);
 
     volatile uint8_t txDummy = 0;
     volatile uint8_t rxSink  = 0;
@@ -121,56 +119,9 @@ void SPIBusDMA::transfer(const uint8_t* txData, uint8_t* rxData, size_t size)
     SPI::EnableTxDMA(spi);
     SPI::Enable(spi);  // <-- Transfer starts here
 
-    auto timeout = maxByteTime * size;
-    TRACE("timeout: %llu us\n", timeout);
+    auto timeout           = maxByteTime * size;
     bool transferCompleted = rxStream->timedWaitForTransferComplete(timeout);
     (void)transferCompleted;  // Avoid unused variable warning in release builds
-
-    if (!transferCompleted)
-    {
-        txStream->readFlags();
-        TRACE("TXstream flags: FEIF0=%u DMEIF0=%u TEIF0=%u HTIF0=%u TCIF0=%u\n",
-              txStream->getFifoErrorFlagStatus(),
-              txStream->getDirectModeErrorFlagStatus(),
-              txStream->getTransferErrorFlagStatus(),
-              txStream->getHalfTransferFlagStatus(),
-              txStream->getTransferCompleteFlagStatus());
-
-        rxStream->readFlags();
-        TRACE("RXstream flags: FEIF0=%u DMEIF0=%u TEIF0=%u HTIF0=%u TCIF0=%u\n",
-              rxStream->getFifoErrorFlagStatus(),
-              rxStream->getDirectModeErrorFlagStatus(),
-              rxStream->getTransferErrorFlagStatus(),
-              rxStream->getHalfTransferFlagStatus(),
-              rxStream->getTransferCompleteFlagStatus());
-
-        TRACE("DMA2 S0 (SPI4 RX): CR=%08lx NDTR=%lu FCR=%08lx\n",
-              (unsigned long)DMA2_Stream0->CR,
-              (unsigned long)DMA2_Stream0->NDTR,
-              (unsigned long)DMA2_Stream0->FCR);
-
-        TRACE("DMA2 S1 (SPI4 TX): CR=%08lx NDTR=%lu FCR=%08lx\n",
-              (unsigned long)DMA2_Stream1->CR,
-              (unsigned long)DMA2_Stream1->NDTR,
-              (unsigned long)DMA2_Stream1->FCR);
-
-        TRACE("DMA2: LISR=%08lx HISR=%08lx\n", (unsigned long)DMA2->LISR,
-              (unsigned long)DMA2->HISR);
-
-        TRACE("SPI4: CR1=%08lx CR2=%08lx SR=%08lx DR=%08lx\n",
-              (unsigned long)SPI4->CR1, (unsigned long)SPI4->CR2,
-              (unsigned long)SPI4->SR, (unsigned long)SPI4->DR);
-
-        TRACE("RX DMA DEBUG: IRQ=%lu TC=%lu WAKE=%lu TIMEOUT=%lu\n",
-              (unsigned long)rxStream->getDebugIrqCount(),
-              (unsigned long)rxStream->getDebugTcCount(),
-              (unsigned long)rxStream->getDebugWakeCount(),
-              (unsigned long)rxStream->getDebugTimeoutCount());
-
-        TRACE("DMA2 Stream0 NVIC: enabled=%lu pending=%lu\n",
-              (unsigned long)NVIC_GetEnableIRQ(DMA2_Stream0_IRQn),
-              (unsigned long)NVIC_GetPendingIRQ(DMA2_Stream0_IRQn));
-    }
 
     assert(transferCompleted && "SPI: RX DMA stream transfer timed out");
 
@@ -178,7 +129,6 @@ void SPIBusDMA::transfer(const uint8_t* txData, uint8_t* rxData, size_t size)
     txStream->disable();
     rxStream->disable();
     SPI::WaitNotBusy(spi);
-    SPI::Disable(spi);
     SPI::DisableDMA(spi);
 }
 
@@ -191,7 +141,6 @@ bool SPIBusDMA::shouldUseDMA(size_t size)
     // Since dmaThreshold already takes into account the current clock divider
     // and the maxCpuTime, we can just compare the size of the transfer with the
     // threshold to decide whether to use DMA or not.
-
     return size >= dmaThreshold;
 }
 
