@@ -58,6 +58,9 @@ CanbusDriver::CanbusDriver(CAN_TypeDef* can, CanbusConfig config,
     // Enable the peripheral clock
     ClockUtils::enablePeripheralClock(can);
 
+    bitRate = ClockUtils::getAPBPeripheralsClock(ClockUtils::APB::APB1) /
+              ((bitTiming.BRP + 1) * (1 + bitTiming.BS1 + bitTiming.BS2));
+
     // Enter init mode
     can->MCR &= ~CAN_MCR_SLEEP;
     can->MCR |= CAN_MCR_INRQ;
@@ -455,6 +458,7 @@ void CanbusDriver::handleRXInterrupt(int fifo)
             stats.rxBufferOverwrite++;
 
         stats.rxFrames++;
+        stats.rxBits += frameBits(p.length);
 
         // Put the message into the queue
         bufRxPackets.IRQput(CanRXPacket{p, status});
@@ -475,6 +479,8 @@ void CanbusDriver::IRQhandleTXInterrupt()
             (can->TSR & (CAN_TSR_TXOK0 | CAN_TSR_ALST0 | CAN_TSR_TERR0)) >> 1;
         res.seq = getTXMailboxSequence(0);
         getTXResultBuffer().IRQput(res);
+        if ((can->TSR & CAN_TSR_TXOK0) != 0)
+            stats.txBits += frameBits(can->sTxMailBox[0].TDTR & CAN_TDT0R_DLC);
         can->TSR = CAN_TSR_RQCP0;
     }
     if ((can->TSR & CAN_TSR_RQCP1) > 0)
@@ -484,6 +490,8 @@ void CanbusDriver::IRQhandleTXInterrupt()
             (can->TSR & (CAN_TSR_TXOK1 | CAN_TSR_ALST1 | CAN_TSR_TERR1)) >> 9;
         res.seq = getTXMailboxSequence(1);
         getTXResultBuffer().IRQput(res);
+        if ((can->TSR & CAN_TSR_TXOK1) != 0)
+            stats.txBits += frameBits(can->sTxMailBox[1].TDTR & CAN_TDT1R_DLC);
         can->TSR = CAN_TSR_RQCP1;
     }
     if ((can->TSR & CAN_TSR_RQCP2) > 0)
@@ -493,6 +501,8 @@ void CanbusDriver::IRQhandleTXInterrupt()
             (can->TSR & (CAN_TSR_TXOK2 | CAN_TSR_ALST2 | CAN_TSR_TERR2)) >> 17;
         res.seq = getTXMailboxSequence(2);
         getTXResultBuffer().IRQput(res);
+        if ((can->TSR & CAN_TSR_TXOK2) != 0)
+            stats.txBits += frameBits(can->sTxMailBox[2].TDTR & CAN_TDT2R_DLC);
         can->TSR = CAN_TSR_RQCP2;
     }
     wakeTXThread();
@@ -512,6 +522,15 @@ CanDriverStats CanbusDriver::getStats()
     canStats.errorWarning   = (esr & CAN_ESR_EWGF) != 0;
     canStats.errorPassive   = (esr & CAN_ESR_EPVF) != 0;
     canStats.busOff         = (esr & CAN_ESR_BOFF) != 0;
+
+    auto now      = miosix::getTime();
+    uint32_t bits = canStats.rxBits + canStats.txBits;
+    if (loadLastTimeNs != 0 && now > loadLastTimeNs && bitRate != 0)
+        canStats.busLoad = 100.0f * (bits - loadLastBits) /
+                           ((now - loadLastTimeNs) * 1e-9f * bitRate);
+    loadLastBits   = bits;
+    loadLastTimeNs = now;
+
     return canStats;
 }
 

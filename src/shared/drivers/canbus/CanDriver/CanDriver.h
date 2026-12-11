@@ -265,6 +265,10 @@ private:
     uint32_t txSeq           = 1;    // TX packet sequence number
     uint32_t txMailboxSeq[3] = {0};  // Seq. no. of packets in the TX mailbox
 
+    uint32_t bitRate         = 0;  ///< Nominal bit rate [bit/s]
+    uint32_t loadLastBits    = 0;  ///< rx + tx bits at the last getStats()
+    long long loadLastTimeNs = 0;  ///< Time of the last getStats() [ns]
+
     // Deadline of the frame in each TX mailbox [ns]
     long long txMailboxDeadline[3] = {NO_DEADLINE, NO_DEADLINE, NO_DEADLINE};
 
