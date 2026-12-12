@@ -30,7 +30,7 @@
 
 namespace Boardcore
 {
-// Contains the returned struct: timestamp and the four readings (in Farad)
+// Contains the returned struct: timestamp and the four readings (in pico farad)
 struct CapacityData
 {
     uint64_t capacityTimestamp = 0;

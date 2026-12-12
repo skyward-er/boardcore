@@ -43,8 +43,8 @@ public:
         uint16_t SettleCountConfig    = 0x0400;
         uint16_t ClockDividersConfig  = 0x1001;  // FrefDivider must not be 0
         uint16_t DriveCurrentConfig =
-            0x5000;  // Default value to have Amplitude not too high and not too
-                     // low
+            0x5000;  // Default value (in air) to have Amplitude not too high
+                     // and not too low
     };
     std::array<ChannelConfig, 4> channelConfig{};
 
@@ -70,9 +70,10 @@ private:
     static constexpr uint16_t RESET_VAL =
         FDC2214RGHRMask::ResetDevice::Reset::RESET_DEVICE |
         FDC2214RGHRMask::ResetDevice::OutputGain::GAIN_1;
-    static constexpr double inductance = 22e-6;
-    static constexpr double capacity   = 18e-12;
-    bool initialized                   = false;
+    static constexpr double inductance   = 22e-6;
+    static constexpr double capacity     = 18e-12;
+    static constexpr int ACTIVE_CHANNELS = 1;
+    bool initialized                     = false;
     enum Registers : uint8_t
     {
         DATA_CHANNEL_BASE     = 0x00,

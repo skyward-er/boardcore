@@ -89,7 +89,7 @@ bool FDC2214RGHR::calibrate()
 
     for (int i = 0; i < CALIBRATION_READS; i++)
     {
-        for (int ch = 0; ch < 4; ch++)
+        for (int ch = 0; ch < ACTIVE_CHANNELS; ch++)
         {
             uint16_t msb;
             uint16_t lsb;
@@ -120,14 +120,14 @@ bool FDC2214RGHR::calibrate()
     }
 
     double stdDev[4] = {0};
-    for (int ch = 0; ch < 4; ch++)
+    for (int ch = 0; ch < ACTIVE_CHANNELS; ch++)
     {
         // Sample standard deviation (n - 1)
         if (readings[ch] > 1)
             stdDev[ch] = std::sqrt(m2[ch] / (readings[ch] - 1));
     }
 
-    for (int ch = 0; ch < 4; ch++)
+    for (int ch = 0; ch < ACTIVE_CHANNELS; ch++)
     {
         if (watchdogErrors[ch] + amplitudeErrors[ch] > MAX_ERRORS)
         {
@@ -338,7 +338,7 @@ CapacityData FDC2214RGHR::sampleImpl()
     data.capacityTimestamp = TimestampTimer::getTimestamp();
     uint16_t currentMSB;
     uint16_t currentLSB;
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < ACTIVE_CHANNELS; i++)
     {
         if (!bus.readRegister16(slaveConfig, DATA_CHANNEL_BASE + i * 2,
                                 currentMSB) ||
@@ -348,7 +348,8 @@ CapacityData FDC2214RGHR::sampleImpl()
             lastError = SensorErrors::BUS_FAULT;
             return lastSample;
         }
-        data.capacityChannel[i] = readCapacity(i, currentMSB, currentLSB);
+        data.capacityChannel[i] = readCapacity(i, currentMSB, currentLSB) *
+                                  1e12;  // data in pico farad
     }
     return data;
 }
