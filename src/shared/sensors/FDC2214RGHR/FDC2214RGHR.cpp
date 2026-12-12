@@ -1,5 +1,5 @@
 /* Copyright (c) 2023 Skyward Experimental Rocketry
- * Author: Alberto Nidasio
+ * Author: Aleandro Pagani
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -28,8 +28,8 @@ namespace Boardcore
 {
 
 FDC2214RGHR::FDC2214RGHR(I2C& i2c, I2CDriver::I2CSlaveConfig i2cConfig,
-                         const Config& config)
-    : bus(i2c), slaveConfig(i2cConfig), config(config) {};
+                         std::array<ChannelConfig, 4>& channelConfig)
+    : bus(i2c), slaveConfig(i2cConfig), channelConfig(channelConfig) {};
 
 bool FDC2214RGHR::selfTest() { return true; }
 
@@ -61,11 +61,42 @@ bool FDC2214RGHR::init()
         lastError = SensorErrors::COMMAND_FAILED;
         return false;
     }
-    if (!applyConfig(config))
+
+    // Apply default configurations
+    bool valid = true;
+    valid &= setErrorConfig(
+        FDC2214RGHRMask::ErrorConfig::WatchdogTimeoutOut::NO_REPORT |
+        FDC2214RGHRMask::ErrorConfig::AmplitudeHighOutput::NO_REPORT |
+        FDC2214RGHRMask::ErrorConfig::AmplitudeLowOutput::NO_REPORT |
+        FDC2214RGHRMask::ErrorConfig::WatchdogTimeoutINTB::NO_REPORT |
+        FDC2214RGHRMask::ErrorConfig::DataReadyINTB::NO_REPORT);
+    valid &= setMuxConfig(FDC2214RGHRMask::MuxConfig::AutoscanMode::AUTO_SCAN |
+                          FDC2214RGHRMask::MuxConfig::RRSequence::CH_01 |
+                          FDC2214RGHRMask::MuxConfig::Deglitch::MHz_10);
+    for (int i = 0; i < 4; i++)
+    {
+        auto channel = static_cast<FDC2214RGHRChannel>(i);
+        valid &=
+            setReferenceCount(channel, channelConfig[i].ReferenceCountConfig);
+        valid &= setSettleCount(channel, channelConfig[i].SettleCountConfig);
+        valid &=
+            setClockDividers(channel, channelConfig[i].ClockDividersConfig);
+        valid &= setDriveCurrent(channel, channelConfig[i].DriveCurrentConfig);
+    }
+    // Written last: Config takes the device out of sleep mode
+    valid &=
+        setSensorConfig(FDC2214RGHRMask::Config::ActiveChannel::CH_0 |
+                        FDC2214RGHRMask::Config::SleepMode::ACTIVE |
+                        FDC2214RGHRMask::Config::ActivateSel::FULL_CURRENT |
+                        FDC2214RGHRMask::Config::ClockSource::EXTERNAL |
+                        FDC2214RGHRMask::Config::INTB::DISABLE |
+                        FDC2214RGHRMask::Config::HighCurrentDrive::NORMAL);
+    if (!valid)
     {
         lastError = SensorErrors::BUS_FAULT;
         return false;
     }
+
     initialized = true;
     return true;
 }
@@ -85,28 +116,6 @@ bool FDC2214RGHR::checkWhoAmI()
     }
 }
 
-bool FDC2214RGHR::applyConfig(const Config& config)
-{
-    bool valid = true;
-    valid &= setErrorConfig(config.errorConfig);
-    valid &= setMuxConfig(config.muxConfig);
-    for (int i = 0; i < 4; i++)
-    {
-        auto channel = static_cast<FDC2214RGHRChannel>(i);
-        valid &= setReferenceCount(
-            channel, config.channelsConfig[i].ReferenceCountConfig);
-        valid &=
-            setSettleCount(channel, config.channelsConfig[i].SettleCountConfig);
-        valid &= setClockDividers(channel,
-                                  config.channelsConfig[i].ClockDividersConfig);
-        valid &= setDriveCurrent(channel,
-                                 config.channelsConfig[i].DriveCurrentConfig);
-    }
-    // Written last: sensorConfig takes the device out of sleep mode
-    valid &= setSensorConfig(config.sensorConfig);
-    return valid;
-}
-
 bool FDC2214RGHR::setReferenceCount(FDC2214RGHRChannel channel, uint16_t value)
 {
     if (!bus.writeRegister16(
@@ -115,8 +124,7 @@ bool FDC2214RGHR::setReferenceCount(FDC2214RGHRChannel channel, uint16_t value)
         lastError = SensorErrors::BUS_FAULT;
         return false;
     }
-    config.channelsConfig[static_cast<uint8_t>(channel)].ReferenceCountConfig =
-        value;
+    channelConfig[static_cast<uint8_t>(channel)].ReferenceCountConfig = value;
 
     return true;
 }
@@ -130,7 +138,7 @@ bool FDC2214RGHR::setSettleCount(FDC2214RGHRChannel channel, uint16_t value)
         lastError = SensorErrors::BUS_FAULT;
         return false;
     }
-    config.channelsConfig[static_cast<uint8_t>(channel)].SettleCountConfig =
+    state.channelsConfig[static_cast<uint8_t>(channel)].SettleCountConfig =
         value;
 
     return true;
@@ -145,7 +153,7 @@ bool FDC2214RGHR::setClockDividers(FDC2214RGHRChannel channel, uint16_t value)
         lastError = SensorErrors::BUS_FAULT;
         return false;
     }
-    config.channelsConfig[static_cast<uint8_t>(channel)].ClockDividersConfig =
+    state.channelsConfig[static_cast<uint8_t>(channel)].ClockDividersConfig =
         value;
 
     return true;
@@ -160,7 +168,7 @@ bool FDC2214RGHR::setDriveCurrent(FDC2214RGHRChannel channel, uint16_t value)
         lastError = SensorErrors::BUS_FAULT;
         return false;
     }
-    config.channelsConfig[static_cast<uint8_t>(channel)].DriveCurrentConfig =
+    state.channelsConfig[static_cast<uint8_t>(channel)].DriveCurrentConfig =
         value;
 
     return true;
@@ -248,7 +256,7 @@ CapacityData FDC2214RGHR::sampleImpl()
 
 float FDC2214RGHR::readCapacity(uint8_t channel, uint16_t msb, uint16_t lsb)
 {
-    const uint16_t clkDiv = config.channelsConfig[channel].ClockDividersConfig;
+    const uint16_t clkDiv = state.channelsConfig[channel].ClockDividersConfig;
     const uint8_t finSel  = (clkDiv >> FDC2214RGHRMath::FIN_SEL_SHIFT) &
                            FDC2214RGHRMath::FIN_SEL_MASK;
     const uint16_t refDiv = clkDiv & FDC2214RGHRMath::FREF_DIV_MASK;

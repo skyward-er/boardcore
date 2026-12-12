@@ -1,5 +1,5 @@
 /* Copyright (c) 2023 Skyward Experimental Rocketry
- * Author: Alberto Nidasio
+ * Author: Aleandro Pagani
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -23,11 +23,10 @@
 #include <drivers/i2c/I2C.h>
 #include <sensors/Sensor.h>
 
-#include "FDC2214RGHRData.h"
+#include "FDC2214RGHRDefs.h"
 
 namespace Boardcore
 {
-
 class FDC2214RGHR : public Sensor<CapacityData>
 {
 public:
@@ -38,24 +37,17 @@ public:
         CHANNEL_2 = 2,
         CHANNEL_3 = 3,
     };
-    struct Config
+    struct ChannelConfig
     {
-        uint16_t errorConfig  = 0x0000;
-        uint16_t sensorConfig = 0x1681;
-        uint16_t muxConfig    = 0x820D;
-
-        struct ChannelConfig
-        {
-            uint16_t ReferenceCountConfig = 0xFFFF;
-            uint16_t SettleCountConfig    = 0x0400;
-            uint16_t ClockDividersConfig = 0x1001;  // FrefDivider must not be 0
-            uint16_t DriveCurrentConfig  = 0x8000;
-        };
-        ChannelConfig channelsConfig[4] = {};
+        uint16_t ReferenceCountConfig = 0xFFFF;
+        uint16_t SettleCountConfig    = 0x0400;
+        uint16_t ClockDividersConfig  = 0x1001;  // FrefDivider must not be 0
+        uint16_t DriveCurrentConfig   = 0x8000;
     };
+    std::array<ChannelConfig, 4> channelConfig{};
 
     FDC2214RGHR(I2C& i2c, I2CDriver::I2CSlaveConfig i2cConfig,
-                const FDC2214RGHR::Config& config);
+                std::array<ChannelConfig, 4>& channelConfig);
     bool selfTest() override;
     bool reset();
     bool init() override;
@@ -70,10 +62,12 @@ public:
 
 private:
     static constexpr uint16_t DEVICE_ID_VAL = 0x3055;
-    static constexpr uint16_t RESET_VAL     = 0x8000;
-    static constexpr double inductance      = 22e-6;
-    static constexpr double capacity        = 18e-12;
-    bool initialized                        = false;
+    static constexpr uint16_t RESET_VAL =
+        FDC2214RGHRMask::ResetDevice::Reset::RESET_DEVICE |
+        FDC2214RGHRMask::ResetDevice::OutputGain::GAIN_1;
+    static constexpr double inductance = 22e-6;
+    static constexpr double capacity   = 18e-12;
+    bool initialized                   = false;
     enum Registers : uint8_t
     {
         DATA_CHANNEL_BASE     = 0x00,
@@ -90,13 +84,12 @@ private:
         MANUFACTURER_ID       = 0x7E,
         DEVICE_ID             = 0x7F,
     };
-    Config config;
 
     I2C& bus;
     I2CDriver::I2CSlaveConfig slaveConfig;
 
     bool checkWhoAmI();
-    bool applyConfig(const Config& config);
+    bool applyConfig(const ChannelConfig& channelConfig);
     CapacityData sampleImpl() override;
     float readCapacity(uint8_t channel, uint16_t msb, uint16_t lsb);
 };
