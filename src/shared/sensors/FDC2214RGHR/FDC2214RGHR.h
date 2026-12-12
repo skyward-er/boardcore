@@ -42,7 +42,9 @@ public:
         uint16_t ReferenceCountConfig = 0xFFFF;
         uint16_t SettleCountConfig    = 0x0400;
         uint16_t ClockDividersConfig  = 0x1001;  // FrefDivider must not be 0
-        uint16_t DriveCurrentConfig   = 0x8000;
+        uint16_t DriveCurrentConfig =
+            0x5000;  // Default value to have Amplitude not too high and not too
+                     // low
     };
     std::array<ChannelConfig, 4> channelConfig{};
 
@@ -50,6 +52,7 @@ public:
                 std::array<ChannelConfig, 4>& channelConfig);
     bool selfTest() override;
     bool reset();
+    bool calibrate();
     bool init() override;
     bool setReferenceCount(FDC2214RGHRChannel channel, uint16_t value);
     bool setSettleCount(FDC2214RGHRChannel channel, uint16_t value);
@@ -61,6 +64,8 @@ public:
     uint16_t getStatus();
 
 private:
+    static constexpr uint16_t MANUFACTURER_ID_VAL =
+        0x5449;                                        // Manufacturer value
     static constexpr uint16_t DEVICE_ID_VAL = 0x3055;  // Who am I value
     static constexpr uint16_t RESET_VAL =
         FDC2214RGHRMask::ResetDevice::Reset::RESET_DEVICE |
