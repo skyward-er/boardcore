@@ -24,8 +24,8 @@
 
 #include <stdint.h>
 
-// TODO: globale: setConfigReg(value=ACTIVE_CHAN | SLEEP_MODE | ...)
-//       locale: setActiveChan(ACTIVE_CHAN)
+#include "utils/Constants.h"
+
 // TODO: calibrazione automatica
 
 namespace Boardcore
@@ -157,7 +157,7 @@ constexpr uint8_t FIN_SEL_SHIFT    = 12;
 constexpr uint16_t FIN_SEL_MASK    = 0x3;
 constexpr uint16_t FREF_DIV_MASK   = 0x3FF;
 constexpr float DATA_FULL_SCALE    = 268435456.0f;  // 2^28
-constexpr float TWO_PI             = 6.2831853f;
+constexpr float TWO_PI             = Constants::PI * 2;
 // Compose full data
 inline uint32_t rawData(uint16_t msb, uint16_t lsb)
 {

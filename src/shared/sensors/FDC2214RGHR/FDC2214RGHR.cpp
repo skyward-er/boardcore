@@ -125,7 +125,6 @@ bool FDC2214RGHR::setReferenceCount(FDC2214RGHRChannel channel, uint16_t value)
         return false;
     }
     channelConfig[static_cast<uint8_t>(channel)].ReferenceCountConfig = value;
-
     return true;
 }
 
@@ -138,9 +137,7 @@ bool FDC2214RGHR::setSettleCount(FDC2214RGHRChannel channel, uint16_t value)
         lastError = SensorErrors::BUS_FAULT;
         return false;
     }
-    state.channelsConfig[static_cast<uint8_t>(channel)].SettleCountConfig =
-        value;
-
+    channelConfig[static_cast<uint8_t>(channel)].SettleCountConfig = value;
     return true;
 }
 
@@ -153,9 +150,7 @@ bool FDC2214RGHR::setClockDividers(FDC2214RGHRChannel channel, uint16_t value)
         lastError = SensorErrors::BUS_FAULT;
         return false;
     }
-    state.channelsConfig[static_cast<uint8_t>(channel)].ClockDividersConfig =
-        value;
-
+    channelConfig[static_cast<uint8_t>(channel)].ClockDividersConfig = value;
     return true;
 }
 
@@ -168,9 +163,7 @@ bool FDC2214RGHR::setDriveCurrent(FDC2214RGHRChannel channel, uint16_t value)
         lastError = SensorErrors::BUS_FAULT;
         return false;
     }
-    state.channelsConfig[static_cast<uint8_t>(channel)].DriveCurrentConfig =
-        value;
-
+    channelConfig[static_cast<uint8_t>(channel)].DriveCurrentConfig = value;
     return true;
 }
 
@@ -181,7 +174,6 @@ bool FDC2214RGHR::setErrorConfig(uint16_t value)
         lastError = SensorErrors::BUS_FAULT;
         return false;
     }
-
     return true;
 }
 
@@ -192,7 +184,6 @@ bool FDC2214RGHR::setSensorConfig(uint16_t value)
         lastError = SensorErrors::BUS_FAULT;
         return false;
     }
-
     return true;
 }
 
@@ -203,7 +194,6 @@ bool FDC2214RGHR::setMuxConfig(uint16_t value)
         lastError = SensorErrors::BUS_FAULT;
         return false;
     }
-
     return true;
 }
 
@@ -214,7 +204,6 @@ uint16_t FDC2214RGHR::getStatus()
         lastError = SensorErrors::NOT_INIT;
         return 0;
     }
-
     uint16_t ret;
     if (bus.readRegister16(slaveConfig, STATUS, ret))
     {
@@ -248,7 +237,6 @@ CapacityData FDC2214RGHR::sampleImpl()
             lastError = SensorErrors::BUS_FAULT;
             return lastSample;
         }
-
         data.capacityChannel[i] = readCapacity(i, currentMSB, currentLSB);
     }
     return data;
@@ -256,14 +244,13 @@ CapacityData FDC2214RGHR::sampleImpl()
 
 float FDC2214RGHR::readCapacity(uint8_t channel, uint16_t msb, uint16_t lsb)
 {
-    const uint16_t clkDiv = state.channelsConfig[channel].ClockDividersConfig;
+    const uint16_t clkDiv = channelConfig[channel].ClockDividersConfig;
     const uint8_t finSel  = (clkDiv >> FDC2214RGHRMath::FIN_SEL_SHIFT) &
                            FDC2214RGHRMath::FIN_SEL_MASK;
     const uint16_t refDiv = clkDiv & FDC2214RGHRMath::FREF_DIV_MASK;
 
     if (refDiv == 0 || finSel == 0)  // Invalid configuration
         return 0.0f;
-
     const float fRef =
         static_cast<float>(FDC2214RGHRMath::CLOCK_FREQUENCY) / refDiv;
     const float fSensor = FDC2214RGHRMath::sensorFrequency(

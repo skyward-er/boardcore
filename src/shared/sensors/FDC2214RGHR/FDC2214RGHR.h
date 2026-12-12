@@ -61,7 +61,7 @@ public:
     uint16_t getStatus();
 
 private:
-    static constexpr uint16_t DEVICE_ID_VAL = 0x3055;
+    static constexpr uint16_t DEVICE_ID_VAL = 0x3055;  // Who am I value
     static constexpr uint16_t RESET_VAL =
         FDC2214RGHRMask::ResetDevice::Reset::RESET_DEVICE |
         FDC2214RGHRMask::ResetDevice::OutputGain::GAIN_1;
@@ -89,7 +89,6 @@ private:
     I2CDriver::I2CSlaveConfig slaveConfig;
 
     bool checkWhoAmI();
-    bool applyConfig(const ChannelConfig& channelConfig);
     CapacityData sampleImpl() override;
     float readCapacity(uint8_t channel, uint16_t msb, uint16_t lsb);
 };
