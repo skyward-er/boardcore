@@ -1,3 +1,25 @@
+/* Copyright (c) 2026 Skyward Experimental Rocketry
+ * Author: Davide Basso
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
 #include "LSM6DSV320X.h"
 
 #include <assert.h>
@@ -5,6 +27,7 @@
 #include <utils/Constants.h>
 #include <utils/Debug.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace Boardcore
@@ -40,11 +63,11 @@ bool LSM6DSV320X::init()
     if (!checkConfig())
     {
         LOG_ERR(logger, "Invalid sensor configuration");
-        lastError = SensorErrors::INVALID_CONFIG;
+        lastError = SensorErrors::INIT_FAIL;
         return false;
     }
 
-    // Set BDU 
+    // Set BDU
     {
         SPITransaction spiTransaction{spiSlave};
 
@@ -60,7 +83,7 @@ bool LSM6DSV320X::init()
     initGyroscope();
     initFifo();
 
-    // enable hardware timestamp 
+    // enable hardware timestamp
     {
         constexpr uint8_t REG_CTRL10_TIMESTAMP_EN = 1 << 5;
 
@@ -123,7 +146,8 @@ bool LSM6DSV320X::checkConfig()
             case LowGMode::HIGH_ACCURACY:
                 if (config.odrLowG < LowGOdr::HZ_15)
                 {
-                    LOG_ERR(logger, "Low-G HIGH_ACCURACY requires ODR >= 15 Hz");
+                    LOG_ERR(logger,
+                            "Low-G HIGH_ACCURACY requires ODR >= 15 Hz");
                     return false;
                 }
                 break;
@@ -132,8 +156,9 @@ bool LSM6DSV320X::checkConfig()
                 if (config.odrLowG < LowGOdr::HZ_15 ||
                     config.odrLowG > LowGOdr::HZ_960)
                 {
-                    LOG_ERR(logger,
-                            "Low-G ODR_TRIGGERED requires 15 Hz <= ODR <= 960 Hz");
+                    LOG_ERR(
+                        logger,
+                        "Low-G ODR_TRIGGERED requires 15 Hz <= ODR <= 960 Hz");
                     return false;
                 }
                 break;
@@ -174,7 +199,8 @@ bool LSM6DSV320X::checkConfig()
                 if (config.odrGyr < GyrOdr::HZ_15)
                 {
                     LOG_ERR(logger,
-                            "Gyroscope HIGH_ACCURACY/ODR_TRIGGERED requires ODR >= 15 Hz");
+                            "Gyroscope HIGH_ACCURACY/ODR_TRIGGERED requires "
+                            "ODR >= 15 Hz");
                     return false;
                 }
                 break;
@@ -182,7 +208,8 @@ bool LSM6DSV320X::checkConfig()
             case GyrMode::LOW_POWER:
                 if (config.odrGyr > GyrOdr::HZ_240)
                 {
-                    LOG_ERR(logger, "Gyroscope LOW_POWER requires ODR <= 240 Hz");
+                    LOG_ERR(logger,
+                            "Gyroscope LOW_POWER requires ODR <= 240 Hz");
                     return false;
                 }
                 break;
@@ -409,8 +436,8 @@ bool LSM6DSV320X::selfTestLowG()
     do
     {
         miosix::Thread::sleep(dataReadyWaitTime);
-        byteValue = spi.readRegister(LSM6DSV320XDefs::Registers::STATUS_REG) &
-                    0x01;
+        byteValue =
+            spi.readRegister(LSM6DSV320XDefs::Registers::STATUS_REG) & 0x01;
     } while (byteValue != 1);
 
     // Read and discard first sample
@@ -458,8 +485,8 @@ bool LSM6DSV320X::selfTestLowG()
     do
     {
         miosix::Thread::sleep(dataReadyWaitTime);
-        byteValue = spi.readRegister(LSM6DSV320XDefs::Registers::STATUS_REG) &
-                    0x01;
+        byteValue =
+            spi.readRegister(LSM6DSV320XDefs::Registers::STATUS_REG) & 0x01;
     } while (byteValue != 1);
 
     // Read and discard first self-test sample
@@ -497,12 +524,12 @@ bool LSM6DSV320X::selfTestLowG()
     averageSF.lowG.accelerationY /= SIZE_DATA;
     averageSF.lowG.accelerationZ /= SIZE_DATA;
 
-    const float deltaX =
-        std::abs(averageSF.lowG.accelerationX - averageNormal.lowG.accelerationX);
-    const float deltaY =
-        std::abs(averageSF.lowG.accelerationY - averageNormal.lowG.accelerationY);
-    const float deltaZ =
-        std::abs(averageSF.lowG.accelerationZ - averageNormal.lowG.accelerationZ);
+    const float deltaX = std::abs(averageSF.lowG.accelerationX -
+                                  averageNormal.lowG.accelerationX);
+    const float deltaY = std::abs(averageSF.lowG.accelerationY -
+                                  averageNormal.lowG.accelerationY);
+    const float deltaZ = std::abs(averageSF.lowG.accelerationZ -
+                                  averageNormal.lowG.accelerationZ);
 
     if (LSM6DSV320XDefs::LOW_G_SELF_TEST_MIN <= deltaX &&
         deltaX <= LSM6DSV320XDefs::LOW_G_SELF_TEST_MAX &&
@@ -691,7 +718,8 @@ bool LSM6DSV320X::checkWhoAmI()
     uint8_t regValue = 0;
     {
         SPITransaction transaction{spiSlave};
-        regValue = transaction.readRegister(LSM6DSV320XDefs::Registers::WHO_AM_I);
+        regValue =
+            transaction.readRegister(LSM6DSV320XDefs::Registers::WHO_AM_I);
     }
 
     return regValue == LSM6DSV320XDefs::WHO_AM_I_VALUE;
@@ -775,18 +803,15 @@ uint32_t LSM6DSV320X::getSensorTimestamp()
     SPITransaction spi{spiSlave};
 
     uint32_t value = spi.readRegister(LSM6DSV320XDefs::Registers::TIMESTAMP0);
-    value |=
-        static_cast<uint32_t>(
-            spi.readRegister(LSM6DSV320XDefs::Registers::TIMESTAMP1))
-        << 8;
-    value |=
-        static_cast<uint32_t>(
-            spi.readRegister(LSM6DSV320XDefs::Registers::TIMESTAMP2))
-        << 16;
-    value |=
-        static_cast<uint32_t>(
-            spi.readRegister(LSM6DSV320XDefs::Registers::TIMESTAMP3))
-        << 24;
+    value |= static_cast<uint32_t>(
+                 spi.readRegister(LSM6DSV320XDefs::Registers::TIMESTAMP1))
+             << 8;
+    value |= static_cast<uint32_t>(
+                 spi.readRegister(LSM6DSV320XDefs::Registers::TIMESTAMP2))
+             << 16;
+    value |= static_cast<uint32_t>(
+                 spi.readRegister(LSM6DSV320XDefs::Registers::TIMESTAMP3))
+             << 24;
 
     return value;
 }
@@ -797,11 +822,11 @@ LSM6DSV320XData LSM6DSV320X::getSensorData()
 
     LSM6DSV320XData data;
 
-    const uint64_t now                 = TimestampTimer::getTimestamp();
-    data.lowG.accelerationTimestamp    = now;
-    data.highG.accelerationTimestamp   = now;
-    data.gyroscope.angularSpeedTimestamp = now;
-    data.temperature.temperatureTimestamp  = now;
+    const uint64_t now                    = TimestampTimer::getTimestamp();
+    data.lowG.accelerationTimestamp       = now;
+    data.highG.accelerationTimestamp      = now;
+    data.gyroscope.angularSpeedTimestamp  = now;
+    data.temperature.temperatureTimestamp = now;
 
     getLowGData(data);
     getHighGData(data);
@@ -850,7 +875,8 @@ LSM6DSV320XData LSM6DSV320X::sampleImpl()
     }
 }
 
-float LSM6DSV320X::readFloat16(LSM6DSV320XDefs::Registers lowReg, LSM6DSV320XDefs::Registers highReg)
+float LSM6DSV320X::readFloat16(LSM6DSV320XDefs::Registers lowReg,
+                               LSM6DSV320XDefs::Registers highReg)
 {
     SPITransaction transaction{spiSlave};
 
@@ -859,16 +885,6 @@ float LSM6DSV320X::readFloat16(LSM6DSV320XDefs::Registers lowReg, LSM6DSV320XDef
 
     int16_t sample = combineHighLowBits(low, high);
     return static_cast<float>(sample);
-}
-
-int16_t LSM6DSV320X::readInt16(LSM6DSV320XDefs::Registers lowReg, LSM6DSV320XDefs::Registers highReg)
-{
-    SPITransaction transaction{spiSlave};
-
-    uint8_t high = transaction.readRegister(highReg);
-    uint8_t low  = transaction.readRegister(lowReg);
-
-    return combineHighLowBits(low, high);
 }
 
 uint64_t LSM6DSV320X::convertTimestamp(const uint64_t sensorTimestamp)
@@ -880,8 +896,8 @@ uint64_t LSM6DSV320X::convertTimestamp(const uint64_t sensorTimestamp)
     }
     else
     {
-        deltaSensor =
-            static_cast<uint64_t>(-1) - sensorTimestamp0 + sensorTimestamp + 1;
+        deltaSensor = static_cast<uint64_t>(UINT32_MAX) - sensorTimestamp0 +
+                      sensorTimestamp + 1;
     }
 
     uint64_t delta =
@@ -1040,9 +1056,9 @@ void LSM6DSV320X::readFromFifo()
     // Flush any remaining timeslots in chronological order
     std::array<uint8_t, LSM6DSV320XDefs::FIFO_TIMESLOT_NUMBER> slotOrder = {
         0, 1, 2, 3};
-    std::sort(slotOrder.begin(), slotOrder.end(),
-              [&timeslots](uint8_t a, uint8_t b)
-              { return timeslots[a].slotTimestamp < timeslots[b].slotTimestamp; });
+    std::sort(
+        slotOrder.begin(), slotOrder.end(), [&timeslots](uint8_t a, uint8_t b)
+        { return timeslots[a].slotTimestamp < timeslots[b].slotTimestamp; });
 
     for (uint8_t s : slotOrder)
     {
@@ -1074,40 +1090,24 @@ void LSM6DSV320X::pushIntoFifo(LSM6DSV320XDefs::FifoTimeslotData& timeslot,
     // Populate each channel: use the newly received data if present in this
     // timeslot, otherwise fall back to `lastValidSample`
     if (timeslot.lowGPresent)
-    {
         timeslot.data.lowG.accelerationTimestamp = timeslot.slotTimestamp;
-    }
     else
-    {
         timeslot.data.lowG = lastValidSample.lowG;
-    }
 
     if (timeslot.highGPresent)
-    {
         timeslot.data.highG.accelerationTimestamp = timeslot.slotTimestamp;
-    }
     else
-    {
         timeslot.data.highG = lastValidSample.highG;
-    }
 
     if (timeslot.gyrPresent)
-    {
         timeslot.data.gyroscope.angularSpeedTimestamp = timeslot.slotTimestamp;
-    }
     else
-    {
         timeslot.data.gyroscope = lastValidSample.gyroscope;
-    }
 
     if (timeslot.tempPresent)
-    {
         timeslot.data.temperature.temperatureTimestamp = timeslot.slotTimestamp;
-    }
     else
-    {
         timeslot.data.temperature = lastValidSample.temperature;
-    }
 
     // Reset presence flags for future reuse of the slot
     timeslot.lowGPresent  = false;
@@ -1117,12 +1117,13 @@ void LSM6DSV320X::pushIntoFifo(LSM6DSV320XDefs::FifoTimeslotData& timeslot,
 
     // Discard duplicate timestamps or prevent out-of-bounds writes
     if (fifoIdx >= LSM6DSV320XDefs::FIFO_SIZE ||
-        (fifoIdx > 0 && timeslot.slotTimestamp ==
-                            lastFifo[fifoIdx - 1].lowG.accelerationTimestamp &&
-                            timeslot.slotTimestamp ==
-                            lastFifo[fifoIdx - 1].highG.accelerationTimestamp &&
-                            timeslot.slotTimestamp ==
-                            lastFifo[fifoIdx - 1].gyroscope.angularSpeedTimestamp))
+        (fifoIdx > 0 &&
+         timeslot.slotTimestamp ==
+             lastFifo[fifoIdx - 1].lowG.accelerationTimestamp &&
+         timeslot.slotTimestamp ==
+             lastFifo[fifoIdx - 1].highG.accelerationTimestamp &&
+         timeslot.slotTimestamp ==
+             lastFifo[fifoIdx - 1].gyroscope.angularSpeedTimestamp))
     {
         return;
     }
@@ -1138,11 +1139,12 @@ uint16_t LSM6DSV320X::unreadDataInFifo()
 {
     SPITransaction spi{spiSlave};
 
-    uint16_t unread = spi.readRegister(LSM6DSV320XDefs::Registers::FIFO_STATUS1);
-    unread |= (static_cast<uint16_t>(
-                   spi.readRegister(LSM6DSV320XDefs::Registers::FIFO_STATUS2) &
-                   0x01)
-               << 8);
+    uint16_t unread =
+        spi.readRegister(LSM6DSV320XDefs::Registers::FIFO_STATUS1);
+    unread |=
+        (static_cast<uint16_t>(
+             spi.readRegister(LSM6DSV320XDefs::Registers::FIFO_STATUS2) & 0x01)
+         << 8);
     return unread;
 }
 
