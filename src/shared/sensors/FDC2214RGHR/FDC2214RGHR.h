@@ -49,10 +49,12 @@ public:
     std::array<ChannelConfig, 4> channelConfig{};
 
     FDC2214RGHR(I2C& i2c, I2CDriver::I2CSlaveConfig i2cConfig,
-                std::array<ChannelConfig, 4>& channelConfig);
+                std::array<ChannelConfig, 4>& channelConfig,
+                bool enableAutocalibration = false);
     bool selfTest() override;
     bool reset();
     bool calibrate();
+    bool autocalibration(FDC2214RGHRChannel channel);
     bool init() override;
     bool setReferenceCount(FDC2214RGHRChannel channel, uint16_t value);
     bool setSettleCount(FDC2214RGHRChannel channel, uint16_t value);
@@ -74,6 +76,7 @@ private:
     static constexpr double capacity     = 18e-12;
     static constexpr int ACTIVE_CHANNELS = 1;
     bool initialized                     = false;
+    bool enableAutocalibration;
     enum Registers : uint8_t
     {
         DATA_CHANNEL_BASE     = 0x00,

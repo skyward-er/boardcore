@@ -32,8 +32,10 @@ namespace Boardcore
 {
 
 FDC2214RGHR::FDC2214RGHR(I2C& i2c, I2CDriver::I2CSlaveConfig i2cConfig,
-                         std::array<ChannelConfig, 4>& channelConfig)
-    : bus(i2c), slaveConfig(i2cConfig), channelConfig(channelConfig) {};
+                         std::array<ChannelConfig, 4>& channelConfig,
+                         bool enableAutocalibration)
+    : bus(i2c), slaveConfig(i2cConfig), channelConfig(channelConfig),
+      enableAutocalibration(enableAutocalibration) {};
 
 bool FDC2214RGHR::selfTest() { return true; }
 
@@ -147,6 +149,38 @@ bool FDC2214RGHR::calibrate()
     return true;
 }
 
+// Try every IDRIVE step from the highest to the lowest until calibrate()
+// passes. On success the passing value stays written in the register and in
+// channelConfig.
+bool FDC2214RGHR::autocalibration(FDC2214RGHRChannel channel)
+{
+    using namespace FDC2214RGHRMask::Config;
+
+    for (int i = 31; i >= 0; i--)  // int, not unsigned: must reach 0 and stop
+    {
+        uint16_t value = i << 11;
+        std::cout << "Autocalibration: trying DRIVE_CURRENT = 0x" << std::hex
+                  << value << std::dec << std::endl;
+
+        // Put device in sleep mode, lower the current by one step, then awake
+        // it and call calibrate()
+        uint16_t config;
+        if (!bus.readRegister16(slaveConfig, SENSOR_CONFIG, config))
+        {
+            lastError = SensorErrors::BUS_FAULT;
+            return false;
+        }
+        if (!setSensorConfig(config | SleepMode::SLEEP) ||
+            !setDriveCurrent(channel, value) ||
+            !setSensorConfig((config & ~SleepMode::SLEEP) | SleepMode::ACTIVE))
+            return false;
+
+        if (calibrate())
+            return true;
+    }
+    return false;
+}
+
 bool FDC2214RGHR::init()
 {
     if (initialized)
@@ -202,6 +236,12 @@ bool FDC2214RGHR::init()
 
     initialized = true;
 
+    // If enabled, start the autocalibration (very slow)
+    if (enableAutocalibration)
+        for (int i = 0; i < ACTIVE_CHANNELS; i++)
+            autocalibration(static_cast<FDC2214RGHRChannel>(i));
+
+    // Last check on possible problems
     if (!calibrate())
     {
         initialized = false;
