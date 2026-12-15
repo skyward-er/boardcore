@@ -86,7 +86,12 @@ public:
     /**
      * @brief Signals the task to run and go to sleep until the next deadline.
      */
-    void signalTask() { condvar.broadcast(); }
+    void signalTask()
+    {
+        miosix::Lock<miosix::FastMutex> lock(mutex);
+        signaled = true;
+        condvar.broadcast();
+    }
 
     /**
      * @brief Calculates the next deadline for the task to run.
@@ -110,16 +115,18 @@ protected:
             // Get the time when the task should run next
             auto deadline = nanoseconds{nextTaskDeadline().time_since_epoch()};
 
-            // Lock the mutex in the smallest scope possible
+            miosix::Lock<miosix::FastMutex> lock(mutex);
+            // The flag covers signals that arrived while task() was running
+            while (!signaled && condvar.timedWait(lock, deadline.count()) !=
+                                    miosix::TimedWaitResult::Timeout)
             {
-                miosix::Lock<miosix::FastMutex> lock(mutex);
-                // Wait until the next deadline or until signaled
-                condvar.timedWait(lock, deadline.count());
             }
+            signaled = false;
         }
     }
 
 private:
+    bool signaled = false;
     miosix::FastMutex mutex;
     miosix::ConditionVariable condvar;
 };
