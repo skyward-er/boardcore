@@ -187,6 +187,12 @@ private:
 
     // Status
     MavlinkStatus status;
+
+    // Parser state of this instance: the MAVLINK_COMM_x buffers are static per
+    // translation unit, so drivers built in the same file would share them
+    mavlink_message_t rxMsg{};
+    mavlink_status_t rxStatus{};
+
     miosix::FastMutex mtxStatus;
 
     // Threads
@@ -340,12 +346,23 @@ void MavlinkDriver<PktLength, OutQueueSize, MavMsgLength>::runReceiver()
 
             for (ssize_t i = 0; i < rcvSize; i++)
             {
-                // ... parse received bytes
-                parseResult =
-                    mavlink_parse_char(MAVLINK_COMM_0,
-                                       rcvBuffer[i],  // byte to parse
-                                       &msg,          // where to parse it
-                                       &(status.mavStats));  // stats to update
+                parseResult = mavlink_frame_char_buffer(
+                    &rxMsg, &rxStatus, rcvBuffer[i], &msg, &(status.mavStats));
+
+                if (parseResult == MAVLINK_FRAMING_BAD_CRC)
+                {
+                    // Same recovery as mavlink_parse_char()
+                    rxStatus.parse_error++;
+                    rxStatus.msg_received = MAVLINK_FRAMING_INCOMPLETE;
+                    rxStatus.parse_state  = MAVLINK_PARSE_STATE_IDLE;
+                    if (rcvBuffer[i] == MAVLINK_STX)
+                    {
+                        rxStatus.parse_state = MAVLINK_PARSE_STATE_GOT_STX;
+                        rxMsg.len            = 0;
+                        mavlink_start_checksum(&rxMsg);
+                    }
+                    parseResult = 0;
+                }
 
                 // When a valid message is found ...
                 if (parseResult == 1)
