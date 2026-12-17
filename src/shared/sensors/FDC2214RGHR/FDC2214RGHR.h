@@ -41,7 +41,7 @@ public:
     {
         uint16_t ReferenceCountConfig = 0xFFFF;
         uint16_t SettleCountConfig    = 0x0400;
-        uint16_t ClockDividersConfig  = 0x1001;  // FrefDivider must not be 0
+        uint16_t ClockDividersConfig  = 0x2001;  // FrefDivider must not be 0
         uint16_t DriveCurrentConfig   = 0x6000;  // Default value (in air)
     };
     std::array<ChannelConfig, 4> channelConfig{};

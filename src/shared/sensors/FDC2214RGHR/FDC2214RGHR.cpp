@@ -51,9 +51,9 @@ bool FDC2214RGHR::reset()
 
 bool FDC2214RGHR::calibrate(int channel)
 {
-    constexpr int MAX_ERRORS = 2;
+    constexpr int MAX_ERRORS = 0;
 
-    constexpr int CALIBRATION_READS = 5;
+    constexpr int CALIBRATION_READS = 3;
     // Error flags in the DATA_CHx MSB registers
     constexpr uint16_t ERR_WD = 0b1 << 13;  // Watchdog timeout
     constexpr uint16_t ERR_AW = 0b1 << 12;  // Amplitude warning (high or low)
@@ -63,15 +63,9 @@ bool FDC2214RGHR::calibrate(int channel)
     // Read STATUS register to remove latch
     getStatus();
 
-    // Perform 3 reads to eliminate initial noise
-    for (int i = 0; i < 3; i++)
-    {
-        sample();
-        miosix::Thread::sleep(100);
-    }
-
     for (int i = 0; i < CALIBRATION_READS; i++)
     {
+        miosix::Thread::sleep(35);
         uint16_t msb;
         uint16_t lsb;
         // MSB must be read before LSB to get a coherent sample
@@ -88,8 +82,6 @@ bool FDC2214RGHR::calibrate(int channel)
             watchdogErrors++;
         if (msb & ERR_AW)
             amplitudeErrors++;
-
-        miosix::Thread::sleep(100);
     }
 
     if (watchdogErrors + amplitudeErrors > MAX_ERRORS)
