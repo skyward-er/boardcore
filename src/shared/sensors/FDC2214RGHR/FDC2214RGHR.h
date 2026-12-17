@@ -42,19 +42,17 @@ public:
         uint16_t ReferenceCountConfig = 0xFFFF;
         uint16_t SettleCountConfig    = 0x0400;
         uint16_t ClockDividersConfig  = 0x1001;  // FrefDivider must not be 0
-        uint16_t DriveCurrentConfig =
-            0x5000;  // Default value (in air) to have Amplitude not too high
-                     // and not too low
+        uint16_t DriveCurrentConfig   = 0x5800;  // Default value (in air)
     };
     std::array<ChannelConfig, 4> channelConfig{};
 
     FDC2214RGHR(I2C& i2c, I2CDriver::I2CSlaveConfig i2cConfig,
-                std::array<ChannelConfig, 4>& channelConfig,
+                const std::array<ChannelConfig, 4>& channelConfig,
                 bool enableAutocalibration = false);
     bool selfTest() override;
     bool reset();
-    bool calibrate();
-    bool autocalibration(FDC2214RGHRChannel channel);
+    bool calibrate(int channel);
+    bool autocalibration(int channel);
     bool init() override;
     bool setReferenceCount(FDC2214RGHRChannel channel, uint16_t value);
     bool setSettleCount(FDC2214RGHRChannel channel, uint16_t value);
@@ -72,10 +70,11 @@ private:
     static constexpr uint16_t RESET_VAL =
         FDC2214RGHRMask::ResetDevice::Reset::RESET_DEVICE |
         FDC2214RGHRMask::ResetDevice::OutputGain::GAIN_1;
-    static constexpr double inductance   = 22e-6;
-    static constexpr double capacity     = 18e-12;
-    static constexpr int ACTIVE_CHANNELS = 1;
-    bool initialized                     = false;
+    static constexpr double inductance = 22e-6;
+    static constexpr double capacity   = 18e-12;  // 60
+    static constexpr int FIRST_CHANNEL = 2;
+    static constexpr int LAST_CHANNEL  = 2;
+    bool initialized                   = false;
     bool enableAutocalibration;
     enum Registers : uint8_t
     {

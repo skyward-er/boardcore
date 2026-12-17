@@ -34,7 +34,13 @@ namespace Boardcore
 struct CapacityData
 {
     uint64_t capacityTimestamp = 0;
+    bool error                 = false;
     float capacityChannel[4]   = {0};
+    static constexpr auto reflect()
+    {
+        return STRUCT_DEF(CapacityData, FIELD_DEF(capacityTimestamp) FIELD_DEF(
+                                            capacityChannel) FIELD_DEF(error));
+    }
 };
 
 // Contains the settable flags in each register

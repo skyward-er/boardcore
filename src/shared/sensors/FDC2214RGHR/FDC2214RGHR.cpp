@@ -25,14 +25,13 @@
 #include <drivers/timer/TimestampTimer.h>
 #include <miosix.h>
 
-#include <cmath>
 #include <iostream>
 
 namespace Boardcore
 {
 
 FDC2214RGHR::FDC2214RGHR(I2C& i2c, I2CDriver::I2CSlaveConfig i2cConfig,
-                         std::array<ChannelConfig, 4>& channelConfig,
+                         const std::array<ChannelConfig, 4>& channelConfig,
                          bool enableAutocalibration)
     : bus(i2c), slaveConfig(i2cConfig), channelConfig(channelConfig),
       enableAutocalibration(enableAutocalibration) {};
@@ -50,27 +49,20 @@ bool FDC2214RGHR::reset()
     return true;
 }
 
-bool FDC2214RGHR::calibrate()
+bool FDC2214RGHR::calibrate(int channel)
 {
     // Maximum number of readings with an error flag (watchdog or amplitude)
     // allowed on each channel
     constexpr int MAX_ERRORS = 2;
-    // Maximum standard deviation of the capacity allowed on each channel [F]
-    constexpr double MAX_STD_DEV =
-        0.1e-12;  // 0.1 pF
-                  // Perform 128 reads reading the registers directly, so that
-                  // the error
+    // Perform the reads accessing the registers directly, so that the error
     // flags in the MSB are not masked away
-    constexpr int CALIBRATION_READS = 128;
+    constexpr int CALIBRATION_READS = 10;
     // Error flags in the DATA_CHx MSB registers (reported only if enabled in
     // ERROR_CONFIG)
-    constexpr uint16_t ERR_WD   = 0b1 << 13;  // Watchdog timeout
-    constexpr uint16_t ERR_AW   = 0b1 << 12;  // Amplitude warning (high or low)
-    uint16_t watchdogErrors[4]  = {0};
-    uint16_t amplitudeErrors[4] = {0};
-    std::cout << "Starting calibration (MAX_ERRORS: " << MAX_ERRORS << "/"
-              << CALIBRATION_READS << ") (MAX_STD_DEV: " << MAX_STD_DEV << ")"
-              << std::endl;
+    constexpr uint16_t ERR_WD = 0b1 << 13;  // Watchdog timeout
+    constexpr uint16_t ERR_AW = 0b1 << 12;  // Amplitude warning (high or low)
+    uint16_t watchdogErrors   = 0;
+    uint16_t amplitudeErrors  = 0;
 
     // Read STATUS register to remove latch
     getStatus();
@@ -82,85 +74,51 @@ bool FDC2214RGHR::calibrate()
         miosix::Thread::sleep(100);
     }
 
-    // Running mean and sum of squared deviations (Welford's algorithm), so
-    // that the standard deviation can be computed without storing every
-    // reading and without the cancellation error of sum(x^2) - sum(x)^2
-    double mean[4]  = {0};
-    double m2[4]    = {0};
-    int readings[4] = {0};
-
     for (int i = 0; i < CALIBRATION_READS; i++)
     {
-        for (int ch = 0; ch < ACTIVE_CHANNELS; ch++)
+        uint16_t msb;
+        uint16_t lsb;
+        // MSB must be read before LSB to get a coherent sample
+        if (!bus.readRegister16(slaveConfig, DATA_CHANNEL_BASE + channel * 2,
+                                msb) ||
+            !bus.readRegister16(slaveConfig,
+                                DATA_LSB_CHANNEL_BASE + channel * 2, lsb))
         {
-            uint16_t msb;
-            uint16_t lsb;
-            // MSB must be read before LSB to get a coherent sample
-            if (!bus.readRegister16(slaveConfig, DATA_CHANNEL_BASE + ch * 2,
-                                    msb) ||
-                !bus.readRegister16(slaveConfig, DATA_LSB_CHANNEL_BASE + ch * 2,
-                                    lsb))
-            {
-                lastError = SensorErrors::BUS_FAULT;
-                return false;
-            }
-
-            if (msb & ERR_WD)
-                watchdogErrors[ch]++;
-            if (msb & ERR_AW)
-                amplitudeErrors[ch]++;
-
-            // rawData -> sensorFrequency -> capacityFromFrequency
-            const double value = readCapacity(ch, msb, lsb);
-
-            readings[ch]++;
-            const double delta = value - mean[ch];
-            mean[ch] += delta / readings[ch];
-            m2[ch] += delta * (value - mean[ch]);
+            lastError = SensorErrors::BUS_FAULT;
+            return false;
         }
+
+        if (msb & ERR_WD)
+            watchdogErrors++;
+        if (msb & ERR_AW)
+            amplitudeErrors++;
+
         miosix::Thread::sleep(100);
     }
 
-    double stdDev[4] = {0};
-    for (int ch = 0; ch < ACTIVE_CHANNELS; ch++)
+    if (watchdogErrors + amplitudeErrors > MAX_ERRORS)
     {
-        // Sample standard deviation (n - 1)
-        if (readings[ch] > 1)
-            stdDev[ch] = std::sqrt(m2[ch] / (readings[ch] - 1));
+        std::cout << "Calibration failed (too many errors)" << std::endl;
+        return false;
     }
 
-    for (int ch = 0; ch < ACTIVE_CHANNELS; ch++)
-    {
-        if (watchdogErrors[ch] + amplitudeErrors[ch] > MAX_ERRORS)
-        {
-            std::cout << "troppi errori (canale " << ch
-                      << "): watchdog = " << watchdogErrors[ch]
-                      << ", ampiezza = " << amplitudeErrors[ch] << std::endl;
-            std::cout << "Calibration failed (too many errors)" << std::endl;
-            return false;
-        }
-        if (stdDev[ch] > MAX_STD_DEV)
-        {
-            std::cout << "Calibration failed (too much deviation)" << std::endl;
-            return false;
-        }
-    }
-
+    std::cout << "Calibration passed" << std::endl;
     return true;
 }
 
 // Try every IDRIVE step from the highest to the lowest until calibrate()
 // passes. On success the passing value stays written in the register and in
 // channelConfig.
-bool FDC2214RGHR::autocalibration(FDC2214RGHRChannel channel)
+bool FDC2214RGHR::autocalibration(int channel)
 {
+    std::cout << "Autocalibration started on channel " << channel << std::endl;
     using namespace FDC2214RGHRMask::Config;
 
     for (int i = 31; i >= 0; i--)  // int, not unsigned: must reach 0 and stop
     {
         uint16_t value = i << 11;
-        std::cout << "Autocalibration: trying DRIVE_CURRENT = 0x" << std::hex
-                  << value << std::dec << std::endl;
+        std::cout << "        trying DRIVE_CURRENT = 0x" << std::hex << value
+                  << std::dec << ": ";
 
         // Put device in sleep mode, lower the current by one step, then awake
         // it and call calibrate()
@@ -171,11 +129,11 @@ bool FDC2214RGHR::autocalibration(FDC2214RGHRChannel channel)
             return false;
         }
         if (!setSensorConfig(config | SleepMode::SLEEP) ||
-            !setDriveCurrent(channel, value) ||
+            !setDriveCurrent(static_cast<FDC2214RGHRChannel>(channel), value) ||
             !setSensorConfig((config & ~SleepMode::SLEEP) | SleepMode::ACTIVE))
             return false;
 
-        if (calibrate())
+        if (calibrate(channel))
             return true;
     }
     return false;
@@ -207,7 +165,7 @@ bool FDC2214RGHR::init()
         FDC2214RGHRMask::ErrorConfig::AmplitudeLowOutput::REPORT |
         FDC2214RGHRMask::ErrorConfig::WatchdogTimeoutINTB::NO_REPORT |
         FDC2214RGHRMask::ErrorConfig::DataReadyINTB::NO_REPORT);
-    valid &= setMuxConfig(FDC2214RGHRMask::MuxConfig::AutoscanMode::AUTO_SCAN |
+    valid &= setMuxConfig(FDC2214RGHRMask::MuxConfig::AutoscanMode::CONTINUOUS |
                           FDC2214RGHRMask::MuxConfig::RRSequence::CH_01 |
                           FDC2214RGHRMask::MuxConfig::Deglitch::MHz_10);
     for (int i = 0; i < 4; i++)
@@ -222,7 +180,7 @@ bool FDC2214RGHR::init()
     }
     // Written last: Config takes the device out of sleep mode
     valid &=
-        setSensorConfig(FDC2214RGHRMask::Config::ActiveChannel::CH_0 |
+        setSensorConfig(FDC2214RGHRMask::Config::ActiveChannel::CH_2 |
                         FDC2214RGHRMask::Config::SleepMode::ACTIVE |
                         FDC2214RGHRMask::Config::ActivateSel::FULL_CURRENT |
                         FDC2214RGHRMask::Config::ClockSource::EXTERNAL |
@@ -236,17 +194,24 @@ bool FDC2214RGHR::init()
 
     initialized = true;
 
-    // If enabled, start the autocalibration (very slow)
-    if (enableAutocalibration)
-        for (int i = 0; i < ACTIVE_CHANNELS; i++)
-            autocalibration(static_cast<FDC2214RGHRChannel>(i));
-
-    // Last check on possible problems
-    if (!calibrate())
+    for (int i = FIRST_CHANNEL; i <= LAST_CHANNEL; i++)
     {
-        initialized = false;
-        lastError   = SensorErrors::SELF_TEST_FAIL;
-        return false;
+        // If enabled, start the autocalibration
+        if (enableAutocalibration)
+        {
+            if (!autocalibration(i))
+            {
+                initialized = false;
+                lastError   = SensorErrors::SELF_TEST_FAIL;
+                return false;
+            }
+        }
+        else if (!calibrate(i))
+        {
+            initialized = false;
+            lastError   = SensorErrors::SELF_TEST_FAIL;
+            return false;
+        }
     }
 
     return true;
@@ -378,7 +343,7 @@ CapacityData FDC2214RGHR::sampleImpl()
     data.capacityTimestamp = TimestampTimer::getTimestamp();
     uint16_t currentMSB;
     uint16_t currentLSB;
-    for (int i = 0; i < ACTIVE_CHANNELS; i++)
+    for (int i = FIRST_CHANNEL; i <= LAST_CHANNEL; i++)
     {
         if (!bus.readRegister16(slaveConfig, DATA_CHANNEL_BASE + i * 2,
                                 currentMSB) ||
@@ -390,6 +355,9 @@ CapacityData FDC2214RGHR::sampleImpl()
         }
         data.capacityChannel[i] = readCapacity(i, currentMSB, currentLSB) *
                                   1e12;  // data in pico farad
+
+        if (currentMSB & 0xF000)
+            data.error = true;
     }
     return data;
 }
@@ -398,7 +366,7 @@ float FDC2214RGHR::readCapacity(uint8_t channel, uint16_t msb, uint16_t lsb)
 {
     const uint16_t clkDiv = channelConfig[channel].ClockDividersConfig;
     const uint8_t finSel  = (clkDiv >> FDC2214RGHRMath::FIN_SEL_SHIFT) &
-                           FDC2214RGHRMath::FIN_SEL_MASK;
+                            FDC2214RGHRMath::FIN_SEL_MASK;
     const uint16_t refDiv = clkDiv & FDC2214RGHRMath::FREF_DIV_MASK;
 
     if (refDiv == 0 || finSel == 0)  // Invalid configuration
