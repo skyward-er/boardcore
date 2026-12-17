@@ -51,14 +51,10 @@ bool FDC2214RGHR::reset()
 
 bool FDC2214RGHR::calibrate(int channel)
 {
-    // Maximum number of readings with an error flag (watchdog or amplitude)
-    // allowed on each channel
     constexpr int MAX_ERRORS = 2;
-    // Perform the reads accessing the registers directly, so that the error
-    // flags in the MSB are not masked away
-    constexpr int CALIBRATION_READS = 10;
-    // Error flags in the DATA_CHx MSB registers (reported only if enabled in
-    // ERROR_CONFIG)
+
+    constexpr int CALIBRATION_READS = 5;
+    // Error flags in the DATA_CHx MSB registers
     constexpr uint16_t ERR_WD = 0b1 << 13;  // Watchdog timeout
     constexpr uint16_t ERR_AW = 0b1 << 12;  // Amplitude warning (high or low)
     uint16_t watchdogErrors   = 0;
@@ -106,36 +102,64 @@ bool FDC2214RGHR::calibrate(int channel)
     return true;
 }
 
-// Try every IDRIVE step from the highest to the lowest until calibrate()
-// passes. On success the passing value stays written in the register and in
-// channelConfig.
+// The sensor is not moved abruptly, so the IDRIVE needed now is close to the
+// one in use: starting from the current value in channelConfig (base), try
+// base, then base+1, base-1, base+2, base-2, ... until calibrate() passes.
 bool FDC2214RGHR::autocalibration(int channel)
 {
-    std::cout << "Autocalibration started on channel " << channel << std::endl;
     using namespace FDC2214RGHRMask::Config;
 
-    for (int i = 31; i >= 0; i--)  // int, not unsigned: must reach 0 and stop
-    {
-        uint16_t value = i << 11;
-        std::cout << "        trying DRIVE_CURRENT = 0x" << std::hex << value
-                  << std::dec << ": ";
+    constexpr int IDRIVE_SHIFT = 11;    // IDRIVE is in bits 15:11
+    constexpr int IDRIVE_MAX   = 0x1F;  // 5 bits: steps 0..31
 
-        // Put device in sleep mode, lower the current by one step, then awake
-        // it and call calibrate()
+    const int base =
+        (channelConfig[channel].DriveCurrentConfig >> IDRIVE_SHIFT) &
+        IDRIVE_MAX;
+
+    std::cout << "Autocalibration started on channel " << channel
+              << " from DRIVE_CURRENT = 0x" << std::hex
+              << (base << IDRIVE_SHIFT) << std::dec << std::endl;
+
+    // Put device in sleep mode, write the new current, then awake it
+    auto applyDriveCurrent = [&](uint16_t value)
+    {
         uint16_t config;
         if (!bus.readRegister16(slaveConfig, SENSOR_CONFIG, config))
         {
             lastError = SensorErrors::BUS_FAULT;
             return false;
         }
-        if (!setSensorConfig(config | SleepMode::SLEEP) ||
-            !setDriveCurrent(static_cast<FDC2214RGHRChannel>(channel), value) ||
-            !setSensorConfig((config & ~SleepMode::SLEEP) | SleepMode::ACTIVE))
+        return setSensorConfig(config | SleepMode::SLEEP) &&
+               setDriveCurrent(static_cast<FDC2214RGHRChannel>(channel),
+                               value) &&
+               setSensorConfig((config & ~SleepMode::SLEEP) |
+                               SleepMode::ACTIVE);
+    };
+
+    // Write the IDRIVE step i (if in range) and calibrate: true if it passes
+    auto tryDriveCurrent = [&](int i)
+    {
+        if (i < 0 || i > IDRIVE_MAX)
             return false;
 
-        if (calibrate(channel))
+        uint16_t value = i << IDRIVE_SHIFT;
+        std::cout << "        trying DRIVE_CURRENT = 0x" << std::hex << value
+                  << std::dec << ": ";
+
+        return applyDriveCurrent(value) && calibrate(channel);
+    };
+
+    for (int k = 0; k <= IDRIVE_MAX; k++)
+    {
+        // base+k first, then base-k (skipped when k == 0: same value)
+        if (tryDriveCurrent(base + k))
+            return true;
+        if (k > 0 && tryDriveCurrent(base - k))
             return true;
     }
+
+    // No value passed: restore the starting one
+    applyDriveCurrent(base << IDRIVE_SHIFT);
     return false;
 }
 
@@ -366,7 +390,7 @@ float FDC2214RGHR::readCapacity(uint8_t channel, uint16_t msb, uint16_t lsb)
 {
     const uint16_t clkDiv = channelConfig[channel].ClockDividersConfig;
     const uint8_t finSel  = (clkDiv >> FDC2214RGHRMath::FIN_SEL_SHIFT) &
-                            FDC2214RGHRMath::FIN_SEL_MASK;
+                           FDC2214RGHRMath::FIN_SEL_MASK;
     const uint16_t refDiv = clkDiv & FDC2214RGHRMath::FREF_DIV_MASK;
 
     if (refDiv == 0 || finSel == 0)  // Invalid configuration

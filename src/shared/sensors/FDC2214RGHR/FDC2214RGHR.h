@@ -42,7 +42,7 @@ public:
         uint16_t ReferenceCountConfig = 0xFFFF;
         uint16_t SettleCountConfig    = 0x0400;
         uint16_t ClockDividersConfig  = 0x1001;  // FrefDivider must not be 0
-        uint16_t DriveCurrentConfig   = 0x5800;  // Default value (in air)
+        uint16_t DriveCurrentConfig   = 0x6000;  // Default value (in air)
     };
     std::array<ChannelConfig, 4> channelConfig{};
 
@@ -71,7 +71,7 @@ private:
         FDC2214RGHRMask::ResetDevice::Reset::RESET_DEVICE |
         FDC2214RGHRMask::ResetDevice::OutputGain::GAIN_1;
     static constexpr double inductance = 22e-6;
-    static constexpr double capacity   = 18e-12;  // 60
+    static constexpr double capacity   = 18e-12;
     static constexpr int FIRST_CHANNEL = 2;
     static constexpr int LAST_CHANNEL  = 2;
     bool initialized                   = false;
