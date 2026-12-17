@@ -29,9 +29,10 @@ using namespace std::chrono;
 namespace Boardcore
 {
 SPIBusDMA::SPIBusDMA(SPI_TypeDef* spi, DMAStreamGuard&& txStream,
-                     DMAStreamGuard&& rxStream, microseconds maxCpuTime)
+                     DMAStreamGuard&& rxStream, microseconds maxCpuTime,
+                     float dmaThresholdCoefficient)
     : SPIBus(spi), txStream(std::move(txStream)), rxStream(std::move(rxStream)),
-      maxCpuTime(maxCpuTime)
+      maxCpuTime(maxCpuTime), dmaThresholdCoefficient(dmaThresholdCoefficient)
 {
     // Compute the dma threshold based on the current APB bus clock speed
     auto apb           = ClockUtils::getPeripheralBus(spi);
@@ -141,7 +142,7 @@ bool SPIBusDMA::shouldUseDMA(size_t size)
     // Since dmaThreshold already takes into account the current clock divider
     // and the maxCpuTime, we can just compare the size of the transfer with the
     // threshold to decide whether to use DMA or not.
-    return size >= dmaThreshold;
+    return size >= static_cast<size_t>(dmaThreshold * dmaThresholdCoefficient);
 }
 
 DMATransaction SPIBusDMA::makeDMASetup(DMATransaction::Direction dir,

@@ -35,6 +35,8 @@ namespace detail
 {
 // Default max CPU time set to ~2x DMA overhead
 constexpr auto DEFAULT_MAX_CPU_TIME = std::chrono::microseconds(20);
+constexpr auto DEFAULT_DMA_THRESHOLD_COEFFICIENT = 1.0f;
+
 }  // namespace detail
 
 /**
@@ -60,7 +62,9 @@ public:
      */
     SPIBusDMA(
         SPI_TypeDef* spi, DMAStreamGuard&& txStream, DMAStreamGuard&& rxStream,
-        std::chrono::microseconds maxCpuTime = detail::DEFAULT_MAX_CPU_TIME);
+        std::chrono::microseconds maxCpuTime = detail::DEFAULT_MAX_CPU_TIME,
+        float dmaThresholdCoefficient =
+            detail::DEFAULT_DMA_THRESHOLD_COEFFICIENT);
 
     ///< Delete copy/move contructors/operators.
     SPIBusDMA(const SPIBusDMA&)            = delete;
@@ -87,6 +91,10 @@ private:
         maxCpuTime;  ///< Maximum CPU time allowed for a transfer above which
                      ///< the driver should use DMA
     size_t dmaThreshold;  ///< Threshold used to decide when to use DMA
+    float dmaThresholdCoefficient;  ///< Coefficient used to scale the DMA
+                                    ///< threshold, useful for tuning the
+                                    ///< performance of the driver, 0 makes it
+                                    ///< always use DMA
     std::chrono::microseconds
         maxByteTime;  ///< Max time allowed to transfer a single byte, used to
                       ///< compute timeouts
