@@ -43,6 +43,20 @@ struct CapacityData
     }
 };
 
+struct LevelSensorCalibrationData
+{
+    uint64_t timestamp    = 0;
+    uint16_t driveCurrent = 0;  // IDRIVE code (0-31), not mA
+    bool success          = false;
+
+    static constexpr auto reflect()
+    {
+        return STRUCT_DEF(LevelSensorCalibrationData,
+                          FIELD_DEF(timestamp) FIELD_DEF(driveCurrent)
+                              FIELD_DEF(success));
+    }
+};
+
 // Contains the settable flags in each register
 namespace FDC2214RGHRMask
 {
