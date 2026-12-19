@@ -71,7 +71,7 @@ private:
         FDC2214RGHRMask::ResetDevice::Reset::RESET_DEVICE |
         FDC2214RGHRMask::ResetDevice::OutputGain::GAIN_1;
     static constexpr double inductance = 22e-6;
-    static constexpr double capacity   = 18e-12;
+    static constexpr double capacity   = 51e-12;
     static constexpr int FIRST_CHANNEL = 2;
     static constexpr int LAST_CHANNEL  = 2;
     bool initialized                   = false;
